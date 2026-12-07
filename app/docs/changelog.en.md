@@ -3,6 +3,11 @@
 Changes in each version. New versions are added at the top.
 When a new version comes out, the PC app shows these notes and can update with one click.
 
+## 1.23.1 · 2026-12-08
+
+- Security: DOMPurify, the library that filters the HTML of documents, is updated to 3.5.1. The newly reported issue only happens with a setting markcont doesn't use (`SAFE_FOR_TEMPLATES`), so markcont wasn't affected, but it now uses the fixed version. Documents look exactly the same
+- Releases now include the list of Rust libraries in each version (`Cargo.lock`) next to the installers, and the PC app's Rust libraries are checked against security advisories every week too
+
 ## 1.23.0 · 2026-12-07
 
 - Summary flow: write lane names under `- parallel` and indent boxes under each name, and each lane is drawn as a light dashed box with its name, holding several boxes top to bottom. Lane boxes sit side by side at the same height (a lane with fewer boxes keeps them at the top), and the lanes don't connect to each other
