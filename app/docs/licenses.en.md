@@ -16,7 +16,7 @@ markcont uses the open-source software below. Many thanks to everyone who made i
 | markdown-it-mark | 4.0.0 | MIT | `vendor/licenses/markdown-it-mark-LICENSE.txt` |
 | markdown-it-ins | 4.0.0 | MIT | `vendor/licenses/markdown-it-ins-LICENSE.txt` |
 | markdown-it-emoji (emoji code list only) | 3.1.0 | MIT | `vendor/licenses/markdown-it-emoji-LICENSE.txt` |
-| DOMPurify | 3.4.17 | Apache-2.0 or MPL-2.0 | `vendor/licenses/dompurify-LICENSE.txt` |
+| DOMPurify | 3.5.1 | Apache-2.0 or MPL-2.0 | `vendor/licenses/dompurify-LICENSE.txt` |
 | highlight.js | 11.12.0 | BSD-3-Clause | `vendor/licenses/highlight.js-LICENSE.txt` |
 | KaTeX (including mhchem) | 0.19.1 | MIT | `vendor/licenses/katex-LICENSE.txt` |
 | Mermaid | 10.9.8 | MIT | `vendor/licenses/mermaid-LICENSE.txt` |
