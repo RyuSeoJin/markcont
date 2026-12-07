@@ -616,6 +616,9 @@
 .dg-svg .sf-arrow { fill: none; stroke: var(--dg-stroke); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .dg-svg .sf-edge.yes, .dg-svg .sf-arrow.yes { stroke: var(--dg-yes); }
 .dg-svg .sf-edge.no, .dg-svg .sf-arrow.no { stroke: var(--dg-no); }
+/* 나란히(- 나란히 + 갈래 이름): 갈래마다 옅은 점선 상자, 왼쪽 위에 갈래 이름 */
+.dg-svg .sf-lane { fill: none; stroke: var(--dg-stroke); stroke-opacity: .55; stroke-width: 1; stroke-dasharray: 4 3; }
+.dg-svg .sf-lane-name { font-size: 12.5px; font-weight: 600; fill: var(--muted); text-anchor: start; }
 
 /* 자주 묻는 질문 (details) */
 .markdown-body details:not(.callout):not(.front-matter) { padding: 0; background: var(--surface); overflow: hidden; }

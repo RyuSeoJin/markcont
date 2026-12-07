@@ -799,7 +799,7 @@
     let decoded = ref;
     try { decoded = decodeURIComponent(ref); } catch {}
     decoded = decoded.normalize('NFC'); // 맥에서 만든 이름(자모가 쪼개진 꼴)도 같은 이름으로
-    const withExt = MD_EXT.test(decoded) ? decoded : decoded + '.md';
+    const withExt = MD_EXT.test(decoded) || HTML_EXT.test(decoded) ? decoded : decoded + '.md'; // .html 링크는 HTML 문서로
     const direct = resolvePath(base.normalize('NFC'), withExt);
     let hit = state.files.find((f) => f.path.normalize('NFC') === direct);
     if (hit) return hit;
@@ -944,7 +944,7 @@
     const scroll = el.preview.scrollTop;
     const src = source();
     find.hits = []; find.now = -1;
-    if (!$('#findBar').hidden) setTimeout(() => runFind($('#findInput').value.trim()), 0);
+    refind();
     const { fm, body } = splitFrontMatter(src);
     state.docOpts = docOptions(fm);
     let html = md.render(stripNotes(body));
@@ -983,7 +983,7 @@
     applyUserCss();
     hidePreview();
     find.hits = []; find.now = -1;
-    if (!$('#findBar').hidden) setTimeout(() => runFind($('#findInput').value.trim()), 0);
+    refind();
     state.docOpts = docOptions('');
     const parts = htmlParts(cur.text);
     const note = (label, btns = '') => `<div class="html-note"><span>${escapeHtml(label)}</span>${btns}</div>`;
@@ -1023,7 +1023,21 @@
     if (keepScroll) el.preview.scrollTop = scroll;
     svSync();
   }
-  // HTML 문서 안에서 누른 것: 안내 줄의 단추, 함께 넣은 문서 링크, 문서 안 #자리. 그 밖에는 http(s) · mailto 만 열림
+  // HTML 문서 안의 상대 링크가 가리키는 문서(.html · .md)를 열어 둔 파일에서 찾아 엶 (여러 문서 한번에 저장한 HTML 끼리의 링크 등)
+  async function openLinkedDoc(base, p, hash) {
+    const entry = findEntry(base, p);
+    if (!entry) {
+      toast(leavesRoot(base, p)
+        ? L('열어 둔 폴더 밖의 문서입니다. 그 문서가 들어 있는 위 폴더를 열면 링크로 이동할 수 있어요.', 'This document is outside the open folder. Open a parent folder that contains it to follow the link.')
+        : L('이 파일은 열려 있지 않습니다. 폴더 열기로 폴더를 열면 링크로 이동할 수 있어요.', "This file isn't open. Open its folder with Open folder to follow the link."), 3600);
+      return;
+    }
+    const ok = await openEntry(entry);
+    let id = hash;
+    try { id = decodeURIComponent(hash); } catch {}
+    if (ok && id) setTimeout(() => scrollToId(id), 50);
+  }
+  // HTML 문서 안에서 누른 것: 안내 줄의 단추, 함께 넣은 문서 링크, 문서 안 #자리, 다른 HTML · 마크다운 문서 링크. 그 밖에는 http(s) · mailto 만 열림
   el.doc.addEventListener('click', (e) => {
     const cur = state.current;
     if (!isHtmlDoc(cur) || !e.target.closest) return;
@@ -1056,7 +1070,13 @@
       if (id) scrollToId(id);
       return;
     }
-    if (!/^(https?:|mailto:)/i.test(h)) { e.preventDefault(); e.stopPropagation(); }
+    if (/^(https?:|mailto:)/i.test(h)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!h || hasScheme(h)) return;
+    const at = h.indexOf('#'), p = at >= 0 ? h.slice(0, at) : h;
+    if (MD_EXT.test(p) || HTML_EXT.test(p)) openLinkedDoc(cur.path, p, at >= 0 ? h.slice(at + 1) : '');
+    else toast(L('markcont에서 열 수 없는 파일입니다. 링크로는 마크다운 · HTML 문서만 열 수 있어요.', "markcont can't open this file. Links open only markdown and HTML documents."), 3200);
   }, true);
 
   // 알림 상자 > [!NOTE] (본문과 링크 미리 보기에서 같이 씀)
@@ -1264,9 +1284,9 @@
         return;
       }
       const entry = findEntry(base, file);
-      // 문서 넣기 ![[문서#제목]]: 그 줄에 홀로 있으면 내용을 그 자리에 (읽은 뒤 채움)
+      // 문서 넣기 ![[문서#제목]]: 그 줄에 홀로 있으면 내용을 그 자리에 (읽은 뒤 채움). HTML 문서는 넣지 않고 링크로
       const p = sp.parentElement;
-      if (entry && p && p.tagName === 'P' && p.childNodes.length === 1 && !p.closest('.md-example')) {
+      if (entry && !isHtmlDoc(entry) && p && p.tagName === 'P' && p.childNodes.length === 1 && !p.closest('.md-example')) {
         p.replaceWith(embedBox(entry, sp.dataset.heading, [cur.path]));
         return;
       }
@@ -1294,7 +1314,7 @@
       }
       if (href.startsWith('#') || hasScheme(href)) return;
       const [p, hash] = href.split('#');
-      if (!MD_EXT.test(p)) return;
+      if (!MD_EXT.test(p) && !HTML_EXT.test(p)) return; // 그 밖의 파일 링크는 docClick 이 막음 (앱 화면이 그 주소로 넘어가지 않게)
       const entry = findEntry(base, p);
       a.dataset.path = entry ? entry.path : '';
       if (!entry && builtinKeyFor(p)) a.dataset.builtin = builtinKeyFor(p);
@@ -1560,7 +1580,8 @@
       const to = aTarget(a);
       if (!to) return;
       // 옆에서 열기: 옆 보기 안의 링크 · Ctrl(가운데)+클릭 · 넓은 화면의 그냥 클릭. 좁은 화면의 그냥 클릭은 본문을 바꿈 (옆 보기가 화면을 덮으므로)
-      if (inSide || mod || !svNarrow()) { svOpen(to, to.hash); return; }
+      //  HTML 문서는 옆 보기에 그리지 않으므로 늘 본문에 엶
+      if (!isHtmlDoc(to.entry) && (inSide || mod || !svNarrow())) { svOpen(to, to.hash); return; }
       if (to.builtin) {
         const ok = await openBuiltinDoc(to.builtin);
         const h = to.hash;
@@ -1571,6 +1592,14 @@
       }
       const ok = await openEntry(to.entry);
       if (ok && to.hash) setTimeout(() => scrollToId(decodeURIComponent(to.hash)), 50);
+      return;
+    }
+    // 마크다운 · HTML 이 아닌 파일(.pdf · .docx 등)을 가리키는 상대 링크: 그대로 두면 앱 화면이 그 주소로 넘어가 버림
+    //  (웹 앱은 없는 쪽이 뜨고, PC 프로그램은 앱이 처음 화면부터 다시 열림)
+    const href = a.getAttribute('href') || '';
+    if (href && !hasScheme(href) && !href.startsWith('#')) {
+      e.preventDefault();
+      toast(L('markcont에서 열 수 없는 파일입니다. 링크로는 마크다운 · HTML 문서만 열 수 있어요.', "markcont can't open this file. Links open only markdown and HTML documents."), 3200);
     }
   }
   // 링크가 가리키는 문서: { entry | builtin, hash }. 열 수 없으면 까닭을 알리고 null
@@ -1642,7 +1671,7 @@
   // @자료 파일의 노드 표 (못 찾으면 null)
   async function loadFlowData(base, s) {
     const entry = findEntry(base, s.path);
-    if (!entry) return { table: null };
+    if (!entry || isHtmlDoc(entry)) return { table: null };
     try { return { table: MarkDiagram.flowTable(await readFlowFile(entry), s.flow), entry }; } catch { return { table: null }; }
   }
   // 연결자 도착 찾기: 같은 문서의 다른 블록 → @자료 파일과 같은 폴더의 노드 자료 파일
@@ -2006,7 +2035,7 @@
       if (f) { fence = f[1]; out.push(l); continue; }
       const m = l.match(/^\s*!\[\[([^\]|#]+)(?:#([^\]|]*))?(?:\|[^\]]*)?\]\]\s*$/);
       const entry = m && !ASSET_EXT.test(m[1].trim()) && findEntry(base, m[1].trim());
-      if (!entry || chain.includes(entry.path) || chain.length > 2) { out.push(l); continue; }
+      if (!entry || isHtmlDoc(entry) || chain.includes(entry.path) || chain.length > 2) { out.push(l); continue; } // HTML 문서는 펼치지 않음
       let t;
       try { const c = await gsRead(entry); t = c ? c.text : await peekText(entry); } catch { out.push(l); continue; }
       const part = sliceSource(t, (m[2] || '').trim(), Infinity);
@@ -2038,7 +2067,8 @@
       const f = sp.dataset.file;
       if (ASSET_EXT.test(f)) { const o = sizeFrom(sp.dataset.alias); const node = document.createElement('img'); node.alt = o.text || f; applySize(node, o); const key = findAssetKey(entry.path, f); if (key) assetUrl(key).then((u) => (node.src = u)).catch(() => {}); sp.replaceWith(node); return; }
       const t = findEntry(entry.path, f), p = sp.parentElement;
-      if (t && p && p.tagName === 'P' && p.childNodes.length === 1) p.replaceWith(embedBox(t, sp.dataset.heading, chain));
+      if (t && !isHtmlDoc(t) && p && p.tagName === 'P' && p.childNodes.length === 1) p.replaceWith(embedBox(t, sp.dataset.heading, chain));
+      else if (t && isHtmlDoc(t)) { const a = document.createElement('a'); a.className = 'wikilink'; a.href = '#'; a.dataset.path = t.path; a.textContent = f; sp.replaceWith(a); } // HTML 문서는 넣지 않고 링크로
       else sp.replaceWith(document.createTextNode(sp.dataset.raw));
     });
     root.querySelectorAll('a.wikilink').forEach((a) => {
@@ -2052,7 +2082,7 @@
       if (hasScheme(href)) return;
       const [p, hash] = href.split('#');
       if (!p) { a.dataset.path = entry.path; if (hash) a.dataset.hash = hash; return; }
-      if (!MD_EXT.test(p)) return;
+      if (!MD_EXT.test(p) && !HTML_EXT.test(p)) return;
       const t = findEntry(entry.path, p);
       a.dataset.path = t ? t.path : '';
       if (hash) a.dataset.hash = hash;
@@ -2128,6 +2158,8 @@
       if (!entry) return null;
       text = await peekText(entry);
       base = entry.path; name = entry.name.replace(MD_EXT, ''); builtin = !!entry.builtin;
+      // HTML 문서: 그 파일의 HTML 은 그리지 않고 앞부분 글만 글자로 보여 줌
+      if (isHtmlDoc(entry)) return text == null ? null : { title: entry.name, node: htmlPeek(text), how: lpHow(a) };
     }
     if (text == null) return null;
     let hash = a.dataset.hash || a.dataset.heading || '';
@@ -2139,11 +2171,29 @@
     if (s.cut) box.insertAdjacentHTML('beforeend', `<div class="lp-more">${L('… 이어지는 내용이 더 있습니다', '… There is more below')}</div>`);
     return { title: name + (s.found ? ' › ' + s.found : ''), node: box, how: lpHow(a) };
   }
+  // HTML 문서 미리 보기: 스크립트 · 스타일을 뺀 앞부분 글 (DOMParser 로 읽기만 하고 화면에는 글자로만 넣음)
+  function htmlPeek(text) {
+    const d = new DOMParser().parseFromString(String(text || ''), 'text/html');
+    d.querySelectorAll('script, style, noscript').forEach((n) => n.remove());
+    d.querySelectorAll('address, article, aside, blockquote, br, dd, div, dt, figcaption, footer, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, p, pre, section, td, th, tr').forEach((n) => n.after(' ')); // 문단 · 제목 사이 띄우기
+    const words = (d.body ? d.body.textContent : '').replace(/\s+/g, ' ').trim();
+    const p = document.createElement('p');
+    if (!words) { p.className = 'lp-more'; p.textContent = L('비어 있는 문서입니다', 'This document is empty'); return p; }
+    p.textContent = words.length > 400 ? words.slice(0, 400) + ' …' : words;
+    return p;
+  }
+  const lpHtmlTarget = (a) => !!a.dataset.path && isHtmlDoc(state.files.find((f) => f.path === a.dataset.path));
   // 다른 문서 링크를 눌렀을 때 일어나는 일: [누르는 방법, 결과] (docClick 의 규칙과 같게)
   function lpHow(a) {
     const ctrl = (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl') + L('+클릭', '+click'), click = L('클릭', 'Click');
     const beside = L('보던 문서는 그대로 두고 오른쪽 옆 보기에 엽니다', 'opens in the side view on the right, keeping this document');
     const same = [ctrl, L('그냥 클릭과 같습니다 (옆 보기에 엽니다)', 'same as a plain click (opens in the side view)')];
+    // HTML 문서는 옆 보기에 열지 않고 늘 본문에 엶
+    if (lpHtmlTarget(a)) {
+      const main = L('본문을 이 HTML 문서로 바꿉니다 (HTML 문서는 옆 보기에 열지 않습니다)', "replaces the main document with this HTML document (HTML documents don't open in the side view)");
+      if (!el.sideDoc.contains(a) && state.editing && viewMode === 'split') return { when: L('나란히 편집 중에는', 'While editing side by side'), rows: [[click, L('열지 않고 편집창 커서를 이 링크 줄로 옮깁니다', "doesn't open it; moves the editor cursor to this link's line")], [ctrl, main]] };
+      return { when: L('HTML 문서는', 'For an HTML document'), rows: [[click, main]] };
+    }
     // when: 지금 어떤 상태라서 이렇게 열리는지 (상태마다 달라지므로 먼저 밝힘)
     if (el.sideDoc.contains(a)) return { when: L('옆 보기 안에서는', 'Inside the side view'), rows: [[click, L('옆 보기의 내용을 이 문서로 바꿉니다 (본문은 그대로)', 'shows this document in the side view (the main document stays)')]] };
     if (state.editing && viewMode === 'split') return { when: L('나란히 편집 중에는', 'While editing side by side'), rows: [[click, L('열지 않고 편집창 커서를 이 링크 줄로 옮깁니다', "doesn't open it; moves the editor cursor to this link's line")], [ctrl, beside]] };
@@ -2174,7 +2224,7 @@
     const b = previewBox();
     b.querySelector('.lp-title').textContent = r.title;
     // 그냥 눌러서는 옆에서 열리지 않는 곳(나란히 편집 중 · 좁은 화면)에서만 단추를 보임
-    b.querySelector('.lp-side').hidden = !((kind === 'doc' || kind === 'builtin') && el.doc.contains(a) && (svNarrow() || (state.editing && viewMode === 'split')));
+    b.querySelector('.lp-side').hidden = !((kind === 'doc' || kind === 'builtin') && el.doc.contains(a) && (svNarrow() || (state.editing && viewMode === 'split'))) || lpHtmlTarget(a); // HTML 문서는 옆 보기에 열지 않음
     const body = b.querySelector('.lp-body');
     body.innerHTML = '';
     body.append(r.node);
@@ -2476,7 +2526,13 @@
   if (+store.get('mdv-sv-w') >= 260) el.workspace.style.setProperty('--sv-w', +store.get('mdv-sv-w') + 'px');
 
   /* ---------- 문서에서 찾기 ---------- */
-  const find = { hits: [], now: -1 };
+  const find = { hits: [], now: -1, rerun: 0 };
+  // 문서를 다시 그린 뒤(다른 문서를 엶 · 편집 · 파일이 바뀜): 찾기 막대가 열려 있으면 찾은 곳만 다시 표시하고 화면은 옮기지 않음
+  //  (예전에는 그릴 때마다 첫 찾은 곳으로 굴러가서, 새로 연 문서가 중간부터 보이고 편집 중에는 결과 화면이 튐)
+  function refind() {
+    clearTimeout(find.rerun);
+    if (!$('#findBar').hidden) find.rerun = setTimeout(() => runFind($('#findInput').value.trim(), { jump: false }), 0);
+  }
   function clearFind() {
     el.doc.querySelectorAll('mark.find-hit').forEach((m) => {
       const p = m.parentNode;
@@ -2486,7 +2542,9 @@
     find.hits = []; find.now = -1;
     $('#findCount').textContent = '';
   }
-  function runFind(q) {
+  // jump: 첫 찾은 곳으로 옮김 (찾는 말을 쳤을 때). false 면 표시만 하고, ↓ · Enter 를 누르면 지금 보이는 곳부터 (stepHit)
+  function runFind(q, { jump = true } = {}) {
+    clearTimeout(find.rerun); // 직접 찾았으면 다시 그린 뒤 미뤄 둔 찾기는 하지 않음 (모든 문서에서 찾기로 연 자리를 지키게)
     clearFind();
     if (!q) return;
     const lower = q.toLowerCase();
@@ -2514,7 +2572,17 @@
       frag.append(text.slice(last));
       node.replaceWith(frag);
     }
-    if (find.hits.length) gotoHit(0); else $('#findCount').textContent = L('0개', '0');
+    if (!find.hits.length) $('#findCount').textContent = L('0개', '0');
+    else if (jump) gotoHit(0);
+    else $('#findCount').textContent = L(`${find.hits.length}개`, String(find.hits.length));
+  }
+  // 다음(1) · 이전(-1) 찾은 곳. 아직 고른 곳이 없으면 지금 화면에 보이는 곳부터: 다음은 화면 맨 위 아래로 첫 곳, 이전은 그 바로 앞
+  function stepHit(dir) {
+    if (!find.hits.length) return;
+    if (find.now >= 0) { gotoHit(find.now + dir); return; }
+    const top = el.preview.getBoundingClientRect().top;
+    const i = find.hits.findIndex((m) => m.getBoundingClientRect().top >= top);
+    gotoHit(i < 0 ? (dir > 0 ? 0 : -1) : dir > 0 ? i : i - 1); // gotoHit 이 처음 · 끝을 넘으면 반대쪽으로 돌림
   }
   function gotoHit(i) {
     if (!find.hits.length) return;
@@ -2599,11 +2667,11 @@
     if (e.key === 'Enter') {
       e.preventDefault();
       if (!find.hits.length) runFind(e.target.value.trim());
-      else gotoHit(find.now + (e.shiftKey ? -1 : 1));
+      else stepHit(e.shiftKey ? -1 : 1);
     } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
   });
-  $('#findNext').onclick = () => gotoHit(find.now + 1);
-  $('#findPrev').onclick = () => gotoHit(find.now - 1);
+  $('#findNext').onclick = () => stepHit(1);
+  $('#findPrev').onclick = () => stepHit(-1);
   $('#findClose').onclick = closeFind;
 
   function scrollToId(id) {
@@ -5129,8 +5197,22 @@
 
   /* ---------- 읽던 위치 기억 (문서마다) ---------- */
   // 화면 맨 위에 걸친 블록의 원본 줄 번호로 남김: 글자 크기 · 폭 · 창 크기가 바뀌어도 같은 곳으로 돌아감
+  //  그 줄의 글도 함께 남겨, 다시 열 때 맞춰 봄: 이름만 같은 다른 파일(따로 연 README.md · 이름이 같은 다른 폴더)이면 맨 위에서 열고,
+  //  그사이 위쪽을 고쳐 줄이 밀렸으면 그 글이 있는 가까운 줄로 감
+  //  PC 프로그램은 파일의 전체 경로로 기억함. 웹 앱은 브라우저가 전체 경로를 알려 주지 않아 목록의 경로로 기억하되,
+  //  한 경로에 자리를 최근 5개까지 남겨 이름만 같은 다른 파일끼리 서로의 자리를 지우지 않게 함
   const READ_KEY = 'mdv-readpos';
   let readTimer = 0, readPath = '';
+  const readKey = (e) => (e.tauriPath ? 'p:' + e.tauriPath.replace(/\\/g, '/') : e.path);
+  const readList = (v) => (Array.isArray(v) ? v : v && v.line ? [v] : []); // 1.22.0까지는 경로마다 { line, t } 하나
+  const lineKey = (s) => (s || '').trim().slice(0, 120);
+  // 남긴 자리 p 가 지금 원본(줄 배열)의 몇째 줄인지: 같은 줄에 같은 글이 있으면 그대로, 밀렸으면 300줄 안에서 가장 가까운 같은 글, 없으면 null
+  function readLine(p, lines) {
+    if (!p.text) return p.line; // 줄 글 없이 남긴 예전 자리
+    const same = (k) => k >= 0 && k < lines.length && lineKey(lines[k]) === p.text;
+    for (let d = 0; d <= 300; d++) { if (same(p.line - d)) return p.line - d; if (d && same(p.line + d)) return p.line + d; }
+    return null;
+  }
   function saveReadPos() {
     clearTimeout(readTimer);
     const cur = state.current;
@@ -5140,21 +5222,28 @@
     for (const n of el.doc.querySelectorAll('[data-line]')) {
       if (n.getBoundingClientRect().bottom > top + 8) { line = +n.dataset.line || 0; break; }
     }
-    const all = store.json(READ_KEY, {});
-    if (line > 0) all[cur.path] = { line, t: Date.now() }; else delete all[cur.path];
-    const keys = Object.keys(all);
-    if (keys.length > 300) keys.sort((a, b) => all[a].t - all[b].t).slice(0, keys.length - 300).forEach((k) => delete all[k]);
+    const all = store.json(READ_KEY, {}), key = readKey(cur), lines = source().split('\n');
+    if (key !== cur.path) delete all[cur.path]; // 예전처럼 목록의 경로로 남긴 것 (PC 프로그램)
+    // 이 문서의 예전 자리(글이 맞는 것 · 줄 글 없는 예전 것)는 빼고, 이름만 같은 다른 파일의 자리는 그대로 둠
+    const list = readList(all[key]).filter((p) => p.text && readLine(p, lines) == null);
+    if (line > 0) list.unshift({ line, text: lineKey(lines[line]), t: Date.now() }); // 맨 위면 남기지 않음
+    if (list.length) all[key] = list.slice(0, 5); else delete all[key];
+    const keys = Object.keys(all), tOf = (k) => (readList(all[k])[0] || {}).t || 0;
+    if (keys.length > 300) keys.sort((a, b) => tOf(a) - tOf(b)).slice(0, keys.length - 300).forEach((k) => delete all[k]);
     store.set(READ_KEY, JSON.stringify(all));
   }
   el.preview.addEventListener('scroll', () => { clearTimeout(readTimer); readTimer = setTimeout(saveReadPos, 400); }, { passive: true });
   function restoreReadPos() {
     const cur = state.current;
     readPath = cur ? cur.path : '';
-    const p = cur && store.json(READ_KEY, {})[cur.path];
-    if (!p || !p.line) return;
+    if (!cur) return;
+    const all = store.json(READ_KEY, {}), lines = source().split('\n');
+    let line = null;
+    for (const p of readList(all[readKey(cur)] || all[cur.path])) { line = readLine(p, lines); if (line != null) break; } // 최근 것부터
+    if (!line) return; // 처음 여는 문서 · 이름만 같은 다른 파일 · 그 자리의 글이 없어졌음: 맨 위에서
     const go = () => {
       let best = null;
-      for (const n of el.doc.querySelectorAll('[data-line]')) { const l = +n.dataset.line; if (l <= p.line && (!best || l >= +best.dataset.line)) best = n; }
+      for (const n of el.doc.querySelectorAll('[data-line]')) { const l = +n.dataset.line; if (l <= line && (!best || l >= +best.dataset.line)) best = n; }
       if (!best || !best.offsetParent) return null;
       el.preview.scrollTop += best.getBoundingClientRect().top - el.preview.getBoundingClientRect().top - 8;
       return el.preview.scrollTop;
@@ -8966,7 +9055,7 @@ ${srcHtml}
 
   applySettings();
   // 버전 표시 (새 버전을 낼 때 package.json · tauri.conf.json 과 함께 올리세요)
-  const APP_VERSION = '1.22.0';
+  const APP_VERSION = '1.23.0';
   $('#appVersion').textContent = `markcont v${APP_VERSION} · ${window.__TAURI__ ? L('PC 프로그램', 'PC app') : L('웹 앱', 'web app')}`;
   setSideTab(side.tab);
   renderFileList();

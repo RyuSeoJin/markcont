@@ -513,6 +513,8 @@ Use it to show **a whole feature at a glance**, such as in the overview of a spe
 | `↪ Box title \| Line label` | The same, with a small label next to the line (`Retry`, for example). If the label starts with `yes` or `no`, the line is drawn in the same blue or red as branch lines |
 | `- fork` + indented boxes | Parallel boxes. They split from the box above into one row, with notes under each box. A fork doesn't have to be at the end: boxes or the next stage (`# name`) can follow it |
 | `↪ box title` indented under a fork box | Where that branch goes on. A box below (join) or above (go back) both work; a branch without `↪` ends there |
+| `- parallel` + indented lane names + boxes indented under each | Lanes that run side by side. Each lane is wrapped in a light dashed box with its name at the top left, and the boxes inside run top to bottom. Don't put a `[role]` or a note on a lane name line |
+| `↪ lane name` | Goes to the top box of that lane. Written under the box right before `- parallel` (or under its fork boxes, if that is a `- fork`), the line splits only into the lanes you named |
 | `role name: color` (top of the block) | Change a role's color or add a role (`blue` `green` `orange` `red` `purple` `gray`) |
 
 - The built-in roles are `ops` (purple) · `user` (green) · `system` (gray), and only the roles you used appear in the legend under the diagram.
@@ -520,14 +522,20 @@ Use it to show **a whole feature at a glance**, such as in the overview of a spe
 - When the block is narrow (side-by-side view · phones), notes move right below the boxes.
 - If it still doesn't fit, it switches to a **compact shape**. The main boxes get narrower and titles wrap to two lines at most (if any title wraps, every box gets the two-line height), and the gaps to the `no` branch boxes and the `↪` channels shrink, so the branch boxes and lines stay on one screen. Narrower still, the whole diagram scales down to 75%, and only below that do you scroll sideways (the ⤢ "Expand" button at the top right shows it large). Print · PDF · saved HTML follow the same rule for the paper or window width.
 - If the document style sets the box width (`--sf-box-width`), that value is the widest, and the compact shape shrinks within it (from about two thirds).
-- Write the box title after `↪` as it is, without the leading `[role]` (keep the `?`). If several boxes share the title, the line goes to the first one. It works under a main box, a `no` branch box, or a box in a fork.
+- Write the box title after `↪` as it is, without the leading `[role]` (keep the `?`). If several boxes share the title, the line goes to the first one. It works under a main box, a `no` branch box, or a box in a fork. Write a lane name of `- parallel` instead of a box title to go to that lane's top box (a box with the same name comes first).
 - Boxes after a fork are not connected to the fork automatically. A line comes in only from a branch that points to the box with `↪`; if no line comes in at all, the box starts a new flow (the document check tells you as a notice, not an error). A fork box without `↪` stays a box with no outgoing line and no end mark. A fork at the very end (nothing after it · no `↪`) is drawn exactly as before.
 - When a fork box points to the box right below, the line goes straight down from the box instead of around the side channel. When several branches point to the same box they don't get separate lines: the lines coming down from each fork box are gathered on one horizontal line and enter with a single arrow (at the top center when it is the box right below, through the right channel when it is farther away). Lines to a farther box with different labels are drawn separately.
+- `- parallel` splits from the box right before it into the top box of every lane. When it is the first line of a stage, it splits from the last box of the stage before; when a `- fork` comes right before it, it splits from the first fork box (if that box has no `↪`). Write `↪ lane name` under the box before it to skip the automatic split and go only into the lanes you named.
+- Boxes in a lane work like main boxes. Decisions (`?`) · `- yes →` · `- no →` · `- fork` (one box per fork box) · `↪` all work as usual, and `↪` can also point to another lane or to a box outside the parallel lanes. Don't put parallel lanes inside a lane.
+- Lane boxes sit side by side, all the same height, and a lane with fewer boxes keeps them at the top. In a stage with parallel lanes, the stage name sits where the stage starts instead of at its middle (next to the first box, or on the same line as the lane names when the stage starts with the lanes). When the width runs short, the compact rule above applies as it is (compact shape → scale down to 75% → scroll sideways).
+- The last box of a lane without `↪` ends there; it doesn't connect to the box after the parallel lanes automatically. To connect, write `↪ box title` under the lane's last box. When it is the box right below, the lines go straight down out of the lane boxes and gather on one horizontal line. A box with no line coming in starts a new flow (the document check tells you as a notice).
+- A `↪` line inside one lane runs through a channel on the right inside that lane's box. A line to another lane crosses on a path below the lane boxes, and a line to or from a box outside the lanes takes that path to the channel on the right of the diagram (the rightmost lane goes straight to that channel).
+- Under `- parallel`, boxes written directly without lane names work the same as `- fork`.
 - `↪` lines run through a channel on the right of the diagram. Rows the line passes get their notes below the box, and the channel sits just outside the right end of those rows. Several lines run side by side at an even gap (18px), with shorter vertical runs inside and longer ones outside.
 - When several `↪` lines leave one box, lines going up leave from the upper part of the box's right side and lines going down from the lower part, whatever order you wrote them in. A line's text goes to the spot nearest its own line that doesn't overlap other lines, boxes or notes: first right next to its own vertical run (trying higher and lower), then above or below its own horizontal run if other lines pass there, and if there is still no room, outside the outermost channel with a short dotted leader to its line.
 - The color of a `↪` line comes from its label, by the same rule as branch labels (`- yes →` · `- no →`): blue if the label starts with `yes` (y · true · 예 · 네 · 참), red if it starts with `no` (n · false · 아니오 · 아니요 · 아니 · 거짓), and gray for any other label or none. Write `↪ Box title | yes` to connect a decision straight to another box without a box in between.
-- Save for other viewers turns it into a Mermaid flowchart (stages become groups, notes go inside the boxes, `↪` lines become dotted arrows, and yes · no lines keep their color).
-- Mistakes (unknown role · `yes →` without a decision · empty stage · `↪` pointing to a box that doesn't exist) are shown with the line number in place of the diagram and in the document check.
+- Save for other viewers turns it into a Mermaid flowchart (stages become groups, lanes of `- parallel` become named groups inside their stage, notes go inside the boxes, `↪` lines become dotted arrows, and yes · no lines keep their color).
+- Mistakes (unknown role · `yes →` without a decision · empty stage · `↪` pointing to a box or lane that doesn't exist · a lane name with no boxes · parallel lanes inside a lane) are shown with the line number in place of the diagram and in the document check.
 
 ````markdown example
 ```summary
@@ -565,6 +573,33 @@ When a fork is in the middle of the flow, each fork box says where it goes on wi
 # Tabs
 - [user] Tap a bottom tab
 - [system] Show the tab area
+```
+````
+
+For several flows that happen separately on one screen, write lane names under `- parallel` and indent each lane's boxes under its name. The lanes split from the box before (here the first fork box, "Show the home tab"), and the lanes don't connect to each other.
+
+````markdown example
+```summary
+# Entry
+- [user] Open the app
+- fork
+  - [system] Show the home tab
+    Normal entry
+  - [system] Show the deep link entry
+    See the deep link spec
+# On the main screen
+- parallel
+  - Bottom tab bar
+    - [user] Tap a bottom tab
+    - [system] Show the tab area
+    - [user] Device back
+    - [system] Leave the app
+  - Top navigation bar
+    - [user] Open the settings menu
+    - [system] Show the settings sheet
+    - [user] Close the settings menu
+      × · outside · device back
+    - [system] Back to the screen
 ```
 ````
 

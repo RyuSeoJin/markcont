@@ -1676,6 +1676,11 @@
        - 예 → [역할] 제목           판정 다음의 이어지는 갈래 (아래로)
        - 갈래 + 들여 쓴 칸들        나란한 칸 (한 줄에 나란히, 설명은 각 칸 아래). 갈래 칸 아래 ↪ 가 없으면 거기서 끝남
                                    갈래 뒤의 칸은 저절로 이어지지 않음: ↪ 로 가리킨 갈래에서만 선이 들어감
+       - 나란히 + 갈래 이름 줄 + 그 아래 들여 쓴 칸들
+                                   서로 상관없이 하는 흐름: 갈래마다 옅은 점선 상자 안에서 위 → 아래 (상자 안도 같은 문법, 설명은 칸 아래)
+                                   앞 칸에서 갈래마다 선이 나뉨 (앞이 「- 갈래」면 첫 갈래 칸. 「↪ 갈래 이름」을 쓴 칸이 있으면 그 칸에서만)
+                                   나란히 뒤의 칸은 저절로 이어지지 않음: 갈래 마지막 칸의 ↪ 로만 (바로 아래 칸이면 상자 아래로 모임)
+                                   갈래 이름 줄 아래에 칸이 없으면 예전처럼 칸 하나씩인 「- 갈래」
        역할 이름: 색                역할 색 (기본 운영 = 보라 · 유저 = 초록 · 시스템 = 회색)
      넓은 모양(설명이 칸 오른쪽)과 좁은 모양(설명이 칸 아래)을 둘 다 그려 두고, 블록 폭에 맞는 쪽을 CSS 가 고름
      ===================================================================== */
@@ -1719,8 +1724,15 @@
       if (!parent && (m = line.match(/^#{1,6}\s*(.+?)\s*$/))) { stage = { name: sumClean(m[1]), ln, items: [] }; stages.push(stage); continue; }
       if ((m = line.match(/^[-*+]\s+(.*)$/))) {
         const text = m[1].trim();
-        if (!parent) {
-          const last = chain[chain.length - 1];
+        // 「- 나란히」 안의 줄 아래에 칸을 들여 쓰면 그 줄은 갈래 이름: 갈래마다 칸 여럿이 위 → 아래
+        if (parent && parent.kind === 'leaf' && parent.of) {
+          if (parent.of.col) { errs.push({ ln, msg: L('나란히의 갈래 안에서는 「- 갈래」 칸 아래에 칸을 더 들여 쓸 수 없습니다 (나란히 안에 나란히는 쓰지 않음)', "Inside a parallel lane, you can't indent boxes under a fork box (no parallel flow inside another)") }); continue; }
+          parent.kind = 'lane';
+          parent.node.lane = { name: parent.node.title, ln: parent.node.ln, chain: [] };
+        }
+        const lane = parent && parent.kind === 'lane' ? parent.node.lane : null;
+        if (!parent || lane) {
+          const list = lane ? lane.chain : chain, last = list[list.length - 1];
           let it;
           if (SUM_FORK.test(text)) it = { fork: true, boxes: [], ln };
           else {
@@ -1728,16 +1740,16 @@
             it.sides = [];
             if (it.label && !(last && last.decision)) noDecision(it.label, ln);
           }
-          it.stage = stage;
-          if (stage) stage.items.push(it);
-          chain.push(it);
+          if (lane) it.col = lane;
+          else { it.stage = stage; if (stage) stage.items.push(it); }
+          list.push(it);
           stack.push({ indent, node: it, kind: it.fork ? 'fork' : 'box' });
         } else if (parent.kind === 'fork') {
           const h = head(text);
           if (h.label && !/^\[/.test(text)) { errs.push({ ln, msg: L('갈래 안의 칸은 「- [역할] 제목」으로 씁니다', 'Write boxes in a fork as "- [role] title"') }); continue; }
           const b = box(h, ln);
           parent.node.boxes.push(b);
-          stack.push({ indent, node: b, kind: 'leaf' });
+          stack.push({ indent, node: b, kind: 'leaf', of: parent.node });
         } else if (parent.kind === 'box') {
           const h = head(text);
           if (!h.label) { errs.push({ ln, msg: L('칸 아래에 들여 쓴 「-」 줄은 「- 아니오 → [역할] 제목」처럼 갈래로 씁니다 (설명은 「-」 없이)', 'An indented "-" line under a box is a branch like "- no → [role] title" (write descriptions without "-")') }); continue; }
@@ -1761,6 +1773,7 @@
         } else errs.push({ ln, msg: L('알 수 없는 줄입니다 (칸은 「- [역할] 제목」, 설명은 칸 아래에 들여 씁니다)', 'Unknown line (write boxes as "- [role] title" and indent descriptions under a box)') });
         continue;
       }
+      if (parent.kind === 'lane') { errs.push({ ln, msg: L('갈래 이름 아래에는 칸만 들여 씁니다 (설명 · ↪ 는 갈래 안의 칸 아래에)', 'Under a lane name, indent only boxes (put descriptions and ↪ under a box in the lane)') }); continue; }
       // 합류 · 되돌아가기: 「↪ 칸 제목」 · 「↪ 칸 제목 | 선 글자」 (설명으로 그리지 않음)
       if ((m = line.match(/^↪\s*(.*)$/))) {
         const cut = m[1].indexOf('|'), to = sumKey(cut < 0 ? m[1] : m[1].slice(0, cut));
@@ -1772,11 +1785,33 @@
       if (parent.kind === 'fork') errs.push({ ln, msg: L('갈래에는 설명을 달 수 없습니다 (갈래 안의 칸 아래에 씁니다)', "A fork can't have a description (put it under a box in the fork)") });
       else parent.node.desc.push(sumClean(line));
     }
-    // ↪ 의 대상: 같은 블록에서 제목이 같은 첫 칸
-    const every = chain.flatMap((it) => (it.fork ? it.boxes : [it, ...it.sides]));
+    // 나란히: 줄 아래에 칸을 들여 쓴 줄이 하나라도 있으면 그 아래 줄은 모두 갈래 이름 (칸은 갈래 이름 아래에)
+    const nameBox = new Set();
+    for (const it of chain) {
+      if (!it.fork || !it.boxes.some((b) => b.lane)) continue;
+      it.fork = false; it.par = true;
+      it.cols = it.boxes.map((b, k) => {
+        nameBox.add(b);
+        if (!b.lane) errs.push({ ln: b.ln, msg: L(`갈래 이름 아래에 칸이 없습니다: ${b.title} (나란히의 줄은 모두 갈래 이름이고, 칸은 그 아래에 들여 써서 「- [역할] 제목」)`, `No boxes under the lane name: ${b.title} (in a parallel flow every line is a lane name, with boxes indented under it as "- [role] title")`) });
+        else if (b.roleName) errs.push({ ln: b.ln, msg: L(`갈래 이름에는 [역할]을 쓰지 않습니다: ${b.title}`, `Don't put a [role] on a lane name: ${b.title}`) });
+        if (b.desc.length) errs.push({ ln: b.ln, msg: L('갈래 이름에는 설명을 달 수 없습니다 (갈래 안의 칸 아래에 씁니다)', "A lane name can't have a description (put it under a box in the lane)") });
+        const c = b.lane || { name: b.title, ln: b.ln, chain: [] };
+        c.par = it; c.k = k;
+        return c;
+      });
+      it.boxes = [];
+    }
+    const items = []; // 그린 순서: 가운데 줄기의 칸, 나란히면 갈래마다 그 안의 칸
+    for (const it of chain) { items.push(it); if (it.par) for (const c of it.cols) items.push(...c.chain); }
+    const cols = chain.filter((it) => it.par).flatMap((it) => it.cols);
+    const headOf = (c) => { const f = c.chain[0]; return f && (f.fork ? f.boxes[0] : f); };
+    // ↪ 의 대상: 같은 블록에서 제목이 같은 첫 칸 (없으면 나란히의 갈래 이름 → 그 갈래의 첫 칸)
+    const every = items.flatMap((it) => (it.fork ? it.boxes : it.par ? [] : [it, ...it.sides]));
     for (const j of jumps) {
+      if (nameBox.has(j.from)) { errs.push({ ln: j.ln, msg: L('갈래 이름에는 ↪ 를 달 수 없습니다 (갈래 안의 칸 아래에 씁니다)', "A lane name can't have ↪ (put it under a box in the lane)") }); continue; }
       j.to = every.find((b) => sumKey(b.title) === j.name);
-      if (!j.to) errs.push({ ln: j.ln, msg: L(`↪ 가 가리키는 칸이 없습니다: ${j.name} (같은 블록 안의 칸 제목을 그대로 씁니다)`, `↪ points to a box that doesn't exist: ${j.name} (use the exact title of a box in this block)`) });
+      if (!j.to) { const c = cols.find((x) => sumKey(x.name) === j.name); if (c) { j.col = c; j.to = headOf(c); } }
+      if (!j.to) errs.push({ ln: j.ln, msg: cols.length ? L(`↪ 가 가리키는 칸이 없습니다: ${j.name} (같은 블록 안의 칸 제목이나 나란히의 갈래 이름을 그대로 씁니다)`, `↪ points to a box that doesn't exist: ${j.name} (use the exact title of a box or a lane name in this block)`) : L(`↪ 가 가리키는 칸이 없습니다: ${j.name} (같은 블록 안의 칸 제목을 그대로 씁니다)`, `↪ points to a box that doesn't exist: ${j.name} (use the exact title of a box in this block)`) });
       else if (j.to === j.from) errs.push({ ln: j.ln, msg: L(`↪ 가 자기 칸을 가리킵니다: ${j.name}`, `↪ points to its own box: ${j.name}`) });
     }
     // 역할: 그린 순서대로 (범례 순서). [역할] 이 없으면 시스템
@@ -1788,21 +1823,26 @@
       b.role = r;
       if (!used.includes(r)) used.push(r);
     };
-    for (const it of chain) {
+    for (const it of items) {
       if (it.fork) {
         if (!it.boxes.length) errs.push({ ln: it.ln, msg: L('갈래 아래에 칸이 없습니다 (들여 써서 「- [역할] 제목」)', 'The fork has no boxes (indent "- [role] title" under it)') });
         it.boxes.forEach(setRole);
-      } else { setRole(it); it.sides.forEach(setRole); }
+      } else if (!it.par) { setRole(it); it.sides.forEach(setRole); }
     }
     for (const s of stages) if (!s.items.length) errs.push({ ln: s.ln, msg: L(`빈 단계입니다: ${s.name} (아래에 칸이 없음)`, `Empty stage: ${s.name} (no boxes under it)`) });
     if (!chain.length && !errs.length) errs.push({ msg: L('칸이 하나도 없습니다 (「- [역할] 제목」)', 'No boxes (write "- [role] title")') });
     errs.sort((p, q) => (p.ln || 0) - (q.ln || 0)); // 줄 순서대로 알려 줌
-    // 알림(오류 아님): 갈래 뒤의 칸에 ↪ 로 들어오는 선이 없으면 새 시작 칸
-    const notes = [];
-    if (!errs.length) chain.forEach((it, i) => {
-      if (!i || !chain[i - 1].fork) return;
-      const bs = it.fork ? it.boxes : [it];
-      if (!jumps.some((j) => bs.includes(j.to))) notes.push({ ln: it.ln, msg: L('갈래 뒤의 칸에 들어오는 선이 없어 새 시작 칸이 됩니다 (이으려면 갈래 칸 아래에 「↪ 칸 제목」)', 'No line comes into this box after the fork, so it starts a new flow (to connect, put "↪ box title" under a fork box)') });
+    // 알림(오류 아님): 갈래 · 나란히 뒤의 칸에 ↪ 로 들어오는 선이 없으면 새 시작 칸
+    const notes = [], jumpFrom = new Set(jumps.map((j) => j.from));
+    if (!errs.length) for (const list of [chain, ...cols.map((c) => c.chain)]) list.forEach((it, i) => {
+      const p = list[i - 1];
+      if (!p || !(p.fork || p.par)) return;
+      const bs = it.par ? it.cols.flatMap((c) => c.chain.flatMap((x) => (x.fork ? x.boxes : [x, ...x.sides]))) : it.fork ? it.boxes : [it];
+      if (jumps.some((j) => bs.includes(j.to))) return;
+      if (it.par && p.fork && !jumpFrom.has(p.boxes[0])) return; // 앞 갈래의 첫 칸에서 나뉨
+      notes.push({ ln: it.ln, msg: p.par ? L('나란히 뒤의 칸에 들어오는 선이 없어 새 시작 칸이 됩니다 (이으려면 갈래의 마지막 칸 아래에 「↪ 칸 제목」)', 'No line comes into this box after the parallel lanes, so it starts a new flow (to connect, put "↪ box title" under the last box of a lane)')
+        : it.par ? L('갈래 뒤의 나란히에 들어오는 선이 없어 새로 시작합니다 (이으려면 갈래 칸 아래에 「↪ 갈래 이름」)', 'No line comes into the parallel lanes after the fork, so they start a new flow (to connect, put "↪ lane name" under a fork box)')
+        : L('갈래 뒤의 칸에 들어오는 선이 없어 새 시작 칸이 됩니다 (이으려면 갈래 칸 아래에 「↪ 칸 제목」)', 'No line comes into this box after the fork, so it starts a new flow (to connect, put "↪ box title" under a fork box)') });
     });
     return { stages, chain, roles: used, anyRole, jumps: errs.length ? [] : jumps, notes };
   }
@@ -1819,8 +1859,14 @@
   function drawSummary(model, uid, narrow, boxMin, tiny = false) {
     const { stages, chain, roles, anyRole } = model;
     const GAP = 16, DGAP = 20, FGAP = 24, LH = 18, COLGAP = tiny ? 10 : 20, TOP = 14, X0 = tiny ? 2 : 6;
-    const tW = (t) => textW(t, 14, 600), dW = (t) => textW(t, 12);
-    const boxes = chain.flatMap((it) => (it.fork ? it.boxes : [it])), sides = chain.flatMap((it) => it.sides || []);
+    const STEP = tiny ? 12 : 18, OUT = tiny ? 10 : 16; // ↪ 통로 사이 · 줄 오른쪽 끝에서 첫 통로까지
+    const LPAD = tiny ? 6 : 12, LGAP = tiny ? 12 : 20; // 나란히: 갈래 상자 안쪽 여백 · 상자 사이
+    const tW = (t) => textW(t, 14, 600), dW = (t) => textW(t, 12), nW = (t) => textW(t, 12.5, 600);
+    // 칸 줄: 가운데 줄기 하나 + 나란히의 갈래마다 하나 (갈래 안의 칸도 너비 · 높이가 같음)
+    const lists = [chain];
+    for (const it of chain) if (it.par) for (const c of it.cols) lists.push(c.chain);
+    const items = lists.flat();
+    const boxes = items.flatMap((it) => (it.fork ? it.boxes : it.par ? [] : [it])), sides = items.flatMap((it) => it.sides || []);
     // 칸 너비: 가장 긴 제목에 맞춰 모두 같게 (마름모는 가운데 줄 폭이 좁아 더 넓게)
     let boxW = Math.ceil(Math.max(boxMin, ...boxes.map((b) => (b.decision ? tW(b.title) / 0.66 + 16 : tW(b.title) + 36))) / 2) * 2;
     let sideW = Math.ceil(Math.max(Math.round(boxMin * 2 / 3), ...sides.map((b) => tW(b.title) + 32)) / 2) * 2;
@@ -1844,24 +1890,34 @@
     const named = stages.filter((s) => s.name);
     for (const s of named) s.lines = wrap(s.name, tiny ? 52 : 96, 14, 600);
     const area = named.length ? Math.max(tiny ? 48 : 84, Math.ceil(Math.max(...named.flatMap((s) => s.lines.map(tW)))) + (tiny ? 16 : 28)) : 0;
-    const lineX = X0 + area, boxX = named.length ? lineX + (tiny ? 12 : 20) : 10, cx = boxX + boxW / 2;
+    // 나란히가 있으면 첫 갈래 상자가 그림 왼쪽 밖으로 나가지 않게
+    const lineX = X0 + area, boxX = named.length ? lineX + (tiny ? 12 : 20) : lists.length > 1 ? LPAD + 6 : 10, cx = boxX + boxW / 2;
     // 설명: 넓은 모양은 쓴 줄 그대로 칸 오른쪽 (아주 길 때만 나눔), 칸 아래에 둘 때는 칸 폭에 맞춰 나눔
     const lines = (b, maxW) => b.desc.flatMap((d) => wrap(d, maxW, 12));
     const under = (n) => (n ? 6 + n * LH : 0); // 칸 아래 설명이 차지하는 높이
-    let svg = '', maxX = boxX + boxW, y = TOP, prev = null;
+    let svg = '', maxX = boxX + boxW;
+    // 줄 자리: 칸마다 어느 줄(it)에 있는지. 갈래 안의 칸은 가운데 줄기에서 그 나란히 자리(parAt)
+    const parAt = new Map();
+    chain.forEach((it, i) => { if (it.par) it.cols.forEach((c) => parAt.set(c, i)); });
     // 합류 · 되돌아가기(↪): 칸 오른쪽이 비어 있으면 옆으로, 막혀 있으면(갈래 칸이 있는 판정 등) 그 줄 위 틈으로 드나듦
-    chain.forEach((it, i) => {
-      it.tight = false; it.lanes = 0;
-      for (const b of it.fork ? it.boxes : [it, ...it.sides]) { b.row = i; b.ends = []; b.tops = []; b.free = it.fork ? b === it.boxes[it.boxes.length - 1] : b !== it || !it.sides.length; }
-    });
+    lists.forEach((list) => list.forEach((it, i) => {
+      it.list = list; it.i = i; it.tight = false; it.gaps = 0;
+      for (const b of it.fork ? it.boxes : it.par ? [] : [it, ...it.sides]) { b.it = it; b.ends = []; b.tops = []; b.free = it.fork ? b === it.boxes[it.boxes.length - 1] : b !== it || !it.sides.length; }
+    }));
     // 갈래 칸의 ↪: 바로 아래 칸으로 가면 칸 아래로 곧게 내려가고(drops),
     //  여러 갈래가 같은 칸으로 가면 칸 아래의 한 가로선으로 모아 선 하나로 감(buses). 그 밖에는 여느 ↪ 선
+    // 나란히: 바로 앞 칸(「- 갈래」면 그 칸들)이 ↪ 로 갈래를 고르면 위에서 그 갈래 상자로 들어가고(into),
+    //  갈래 마지막 칸이 나란히 바로 아래 칸을 가리키면 상자 아래로 곧게 내려가 모임(joins)
     const forkOf = new Map(), plain = [];
-    chain.forEach((it) => { if (it.fork) { it.drops = []; it.buses = []; it.boxes.forEach((b) => forkOf.set(b, it)); } });
+    items.forEach((it) => { it.into = []; if (it.fork) { it.drops = []; it.buses = []; it.boxes.forEach((b) => forkOf.set(b, it)); } if (it.par) it.joins = []; });
+    const laneOf = (j, par) => (j.col && j.col.par === par ? j.col : par.cols.find((c) => { const f = c.chain[0]; return f && (f.fork ? f.boxes[0] : f) === j.to; }));
     for (const j of model.jumps || []) {
-      const f = forkOf.get(j.from);
+      const f = forkOf.get(j.from), own = j.from.it, next = own.list[own.i + 1];
+      const lane = next && next.par && (f || j.from === own) ? laneOf(j, next) : null;
+      if (lane) { own.into.push({ from: j.from, col: lane, label: j.label }); continue; }
+      if (!f && j.from === own && own.col && own.i === own.list.length - 1 && j.to === chain[parAt.get(own.col) + 1]) { own.col.par.joins.push(j); continue; }
       if (!f) plain.push(j);
-      else if (j.to === chain[chain.indexOf(f) + 1]) f.drops.push(j);
+      else if (j.to === next) f.drops.push(j);
       else {
         const g = f.buses.find((u) => u.to === j.to && u.label === j.label);
         if (g) g.from.push(j.from); else f.buses.push({ to: j.to, label: j.label, from: [j.from] });
@@ -1872,16 +1928,71 @@
       f.buses = f.buses.filter((g) => g.from.length > 1);
       for (const g of f.buses) { g.from.sort((p, q) => f.boxes.indexOf(p) - f.boxes.indexOf(q)); plain.push({ from: g.from[g.from.length - 1], to: g.to, label: g.label, bus: g }); }
     }
+    // ↪ 선의 세로 구간(legs): 같은 줄 안이면 그 줄 오른쪽 통로 하나.
+    //  다른 갈래 · 갈래 밖으로 가면 갈래 안 통로로 상자 아래 가로 길(hops)까지 내려가 건너고, 그림 오른쪽 통로로 이어짐
+    //  (맨 오른쪽 갈래 · 가운데 줄기의 칸은 바로 그림 오른쪽 통로로)
+    const lastCol = (c) => c.k === c.par.cols.length - 1;
+    const hopsOf = new Map();
     const jumps = plain.map((j) => {
       const end = (b) => {
-        const e = { b, top: !b.free, pos: b.row - (b.free ? 0 : 0.5) };
-        if (e.top) { chain[b.row].lanes++; b.tops.push(e); } else b.ends.push(e);
+        const it = b.it, e = { b, top: !b.free, pos: it.i - (b.free ? 0 : 0.5) };
+        if (e.top) { it.gaps++; b.tops.push(e); } else b.ends.push(e);
         return e;
       };
-      const s = j.bus ? { b: j.from, bus: j.bus, top: false, pos: j.from.row } : end(j.from), t = end(j.to), a = Math.min(s.pos, t.pos), z = Math.max(s.pos, t.pos);
-      chain.forEach((it, i) => { if (i >= a && i <= z) it.tight = true; }); // 선이 지나는 줄은 설명을 칸 아래로
-      return { j, s, t, a, z };
+      const s = j.bus ? { b: j.from, bus: j.bus, top: false, pos: j.from.it.i } : end(j.from), t = end(j.to);
+      const cs = j.from.it.col || null, ct = j.to.it.col || null, r = { j, s, t, legs: [], hops: [] };
+      const mainLeg = (p, q) => {
+        const a = Math.min(p, q), z = Math.max(p, q);
+        r.legs.push({ space: null, a, z });
+        chain.forEach((it, i) => { if (i >= a && i <= z) it.tight = true; }); // 선이 지나는 줄은 설명을 칸 아래로
+      };
+      if (cs === ct) {
+        if (cs) r.legs.push({ space: cs, a: Math.min(s.pos, t.pos), z: Math.max(s.pos, t.pos) });
+        else mainLeg(s.pos, t.pos);
+      } else {
+        const deep = (c) => c && !lastCol(c);
+        if (deep(cs)) r.legs.push({ space: cs, a: s.pos, z: cs.chain.length - 1 });
+        if (!(deep(cs) && deep(ct) && cs.par === ct.par)) mainLeg(cs ? parAt.get(cs) : s.pos, ct ? parAt.get(ct) : t.pos);
+        if (deep(ct)) r.legs.push({ space: ct, a: t.pos, z: ct.chain.length - 1 });
+        for (let i = 0; i + 1 < r.legs.length; i++) {
+          const p = r.legs[i], q = r.legs[i + 1], par = (p.space || q.space).par, k = (g) => (g.space ? g.space.k : par.cols.length);
+          const h = { span: Math.abs(k(p) - k(q)) };
+          r.hops.push(h);
+          if (!hopsOf.has(par)) hopsOf.set(par, []);
+          hopsOf.get(par).push(h);
+        }
+      }
+      return r;
     });
+    const labelLeg = (r) => r.legs.find((g) => !g.space) || r.legs[r.legs.length - 1]; // 선 글자를 붙일 세로 구간
+    const rough = (e) => (e.bus ? e.bus.y : e.top ? e.b.it.top - 8 : e.b.g.top + e.b.g.h / 2); // 끝점 높이 (출발 높이를 나누기 전)
+    // 세로 구간의 두 끝 높이: 첫 구간은 출발 칸, 마지막 구간은 도착 칸, 사이는 가로 길 높이
+    const span = (r, i) => {
+      const g = r.legs[i];
+      g.ya = i ? r.hops[i - 1].y : rough(r.s); g.yb = i < r.legs.length - 1 ? r.hops[i].y : rough(r.t);
+      g.y0 = Math.min(g.ya, g.yb); g.y1 = Math.max(g.ya, g.yb);
+    };
+    // 통로 바깥 기준: 지나는 줄들의 오른쪽 끝 · 이 구간에 붙은 칸의 오른쪽 끝
+    const legBase = (r, i, rows) => {
+      const g = r.legs[i];
+      g.sx = (i ? r.t : r.s).b.g.x; // 이 구간에 붙은 칸만 봄 (갈래 안 구간을 정할 때 다른 줄은 아직 그리기 전)
+      g.base = Math.max(...(i ? [] : [r.s.b.g.x + r.s.b.g.w]), ...(i < r.legs.length - 1 ? [] : [r.t.b.g.x + r.t.b.g.w]), ...rows.filter((it, k) => k >= g.a && k <= g.z).map((it) => it.right));
+    };
+    // 통로는 선이 지나는 줄의 오른쪽 끝 바로 바깥에서 일정 간격으로 나란히: 세로 구간이 짧은 선이 안쪽, 긴 선이 바깥
+    //  쓴 순서와 상관없이 같은 그림이 되게: 길이 → 지나는 줄 → 출발 칸 순
+    const byLen = (p, q) => (p.y1 - p.y0) - (q.y1 - q.y0) || p.a - q.a || p.z - q.z || p.sx - q.sx;
+    const place = (legs) => {
+      const placed = [];
+      for (const g of legs.slice().sort(byLen)) {
+        let x = g.base + OUT;
+        for (const u of placed) if (u.y0 <= g.y1 + 12 && g.y0 - 12 <= u.y1) x = Math.max(x, u.x + STEP); // 높이가 겹치는 선은 그 바깥으로
+        for (let moved = true; moved;) { // 높이가 달라도 같은 x 에 놓지 않음 (한 선처럼 이어져 보이지 않게)
+          moved = false;
+          for (const u of placed) if (Math.abs(u.x - x) < STEP) { x = u.x + STEP; moved = true; }
+        }
+        g.x = x; placed.push(g);
+      }
+    };
     // data-w: 그릴 때 잰 글 너비 — Word 저장 · 서식 복사에서 글꼴이 달라져도 그 너비에 맞춤 (설명이 그림 밖으로 잘리지 않게)
     const obs = []; // 칸 · 설명 · 선 글자 · 선이 차지한 자리 (↪ 선 글자가 비켜 갈 것)
     const text = (cls, x, yy, s) => {
@@ -1903,9 +2014,14 @@
     const segBox = (p, q, pad) => ({ x0: Math.min(p.x, q.x) - pad, y0: Math.min(p.y, q.y) - pad, x1: Math.max(p.x, q.x) + pad, y1: Math.max(p.y, q.y) + pad });
     const edge = (pts, kind, more = '') => { pts.slice(1).forEach((p, i) => obs.push(segBox(pts[i], p, 3))); svg += `<path class="sf-edge ${kind}${more}" d="${pathD(pts)}" marker-end="url(#${uid}-${kind})"/>`; };
     const stem = (pts, kind) => { pts.slice(1).forEach((p, i) => obs.push(segBox(pts[i], p, 3))); svg += `<path class="sf-edge ${kind}" d="${pathD(pts)}"/>`; }; // 화살표 없는 선 (모이는 선의 앞부분)
-    for (const it of chain) {
-      if (prev) y = prev.bottom + (it.fork ? FGAP : prev.decision ? DGAP : GAP);
-      y += it.lanes * 10; // 위 틈으로 드나드는 선의 자리
+    // 한 줄 그리기. C = { bx: 칸 왼쪽, cx: 칸 가운데, lane: 나란히 안 (설명은 늘 칸 아래) }, st = { y, prev }
+    const drawRow = (it, C, st) => {
+      if (it.par) { drawPar(it, st); return; }
+      const prev = st.prev, cx = C.cx;
+      let y = st.y;
+      if (prev && !prev.lead) y = prev.bottom + (it.fork ? FGAP : prev.decision ? DGAP : GAP);
+      y += it.gaps * 10; // 위 틈으로 드나드는 선의 자리
+      st.y = y;
       const keepX = maxX;
       maxX = 0; // 이 줄의 오른쪽 끝 (it.right) 을 따로 잼
       if (it.fork) {
@@ -1913,7 +2029,7 @@
         const top = y;
         let bottom = top + H;
         it.boxes.forEach((b, k) => {
-          const x = boxX + k * (boxW + COLGAP), mx = x + boxW / 2, ls = lines(b, boxW + 12);
+          const x = C.bx + k * (boxW + COLGAP), mx = x + boxW / 2, ls = lines(b, boxW + 12);
           if (prev && !prev.none) edge(k ? [{ x: cx, y: top - 14 }, { x: mx, y: top - 14 }, { x: mx, y: top - 2 }] : [{ x: cx, y: prev.out }, { x: cx, y: top - 2 }], 'normal');
           node(b, x, top, boxW, H, b.decision ? 'decision' : 'box');
           descUnder(ls, mx, top + H);
@@ -1942,11 +2058,11 @@
         it.top = top; it.bottom = bottom;
         it.right = maxX; maxX = Math.max(maxX, keepX);
         // 갈래 뒤의 칸은 ↪ 로 가리킨 갈래에서만 선이 들어옴 (없으면 새 시작 칸)
-        prev = { bottom, out, decision: false, none: !down.length, kind: okind };
-        continue;
+        st.prev = { bottom, out, decision: false, none: !down.length, kind: okind };
+        return;
       }
       const h = it.decision ? DH : H;
-      const slim = narrow || it.tight; // ↪ 선이 지나는 줄은 좁은 모양처럼 (설명을 칸 아래로)
+      const slim = C.lane || narrow || it.tight; // ↪ 선이 지나는 줄 · 갈래 상자 안은 좁은 모양처럼 (설명을 칸 아래로)
       const below = slim || it.sides.length > 0; // 설명을 칸 아래에: 좁은 모양이거나 오른쪽에 갈래 칸이 있을 때
       const own = lines(it, below ? boxW + 16 : 340);
       // 끝나는 갈래: 오른쪽 작은 칸 (첫 칸은 판정과 같은 높이, 더 있으면 그 아래로)
@@ -1961,63 +2077,145 @@
         edge([{ x: cx, y: prev.out }, { x: cx, y: shapeTop - 2 }], prev.kind || it.kind);
         if (it.label) { svg += text('sf-elabel', cx + 12, (prev.out + shapeTop - 2) / 2, it.label); maxX = Math.max(maxX, cx + 12 + dW(it.label)); }
       }
-      node(it, boxX, shapeTop, boxW, h, it.decision ? 'decision' : 'box');
-      if (below) descUnder(own, cx, shapeBottom); else descRight(own, boxX + boxW + COLGAP, cy);
+      node(it, C.bx, shapeTop, boxW, h, it.decision ? 'decision' : 'box');
+      if (below) descUnder(own, cx, shapeBottom); else descRight(own, C.bx + boxW + COLGAP, cy);
       if (sd.length) {
-        const x1 = boxX + boxW, many = sd.length > 1;
+        const x1 = C.bx + boxW, many = sd.length > 1;
         const gap = Math.max(tiny ? 30 : 40, ...sd.map((s) => Math.ceil(dW(s.b.label)) + (tiny ? 8 : 6))) + (many ? 14 : 0), sx = x1 + gap; // 선 글자가 판정과 갈래 칸 사이에 들어가게
-        let st = cy - sd[0].off;
+        let st2 = cy - sd[0].off;
         sd.forEach((s, k) => {
-          const my = st + s.off, xm = x1 + 14;
+          const my = st2 + s.off, xm = x1 + 14;
           edge(k ? [{ x: x1, y: cy }, { x: xm, y: cy }, { x: xm, y: my }, { x: sx - 2, y: my }] : [{ x: x1, y: cy }, { x: sx - 2, y: my }], s.b.kind);
           svg += text('sf-elabel mid', ((many ? xm : x1) + sx - 2) / 2, my - 14, s.b.label);
           node(s.b, sx, my - H / 2, sideW, H, 'side');
           if (slim) descUnder(s.ls, sx + sideW / 2, my + H / 2); else descRight(s.ls, sx + sideW + 12, my);
-          st += s.h + 12;
+          st2 += s.h + 12;
         });
-        bottom = Math.max(bottom, st - 12);
+        bottom = Math.max(bottom, st2 - 12);
       }
       it.top = Math.min(top, shapeTop); it.bottom = bottom;
       it.right = maxX; maxX = Math.max(maxX, keepX);
-      prev = { bottom, out: below && own.length ? shapeBottom + under(own.length) + 2 : shapeBottom, decision: it.decision };
-    }
-    // ↪ 선: 칸 → 오른쪽 통로(세로) → 대상 칸
-    // 통로는 선이 지나는 줄의 오른쪽 끝 바로 바깥에서 일정 간격으로 나란히: 세로 구간이 짧은 선이 안쪽, 긴 선이 바깥
-    const STEP = tiny ? 12 : 18, OUT = tiny ? 10 : 16;
-    const rough = (e) => (e.bus ? e.bus.y : e.top ? chain[e.b.row].top - 8 : e.b.g.top + e.b.g.h / 2); // 끝점 높이 (출발 높이를 나누기 전)
-    const placed = [];
-    for (const e of jumps) {
-      const ys = rough(e.s), yt = rough(e.t);
-      e.s.j = e.t.j = e; e.s.up = yt < ys; e.t.up = !e.s.up; // up: 이 끝에서 볼 때 선이 위로 감
-      e.y0 = Math.min(ys, yt); e.y1 = Math.max(ys, yt);
-    }
-    // 쓴 순서와 상관없이 같은 그림이 되게: 길이 → 지나는 줄 → 출발 칸 순
-    const order = jumps.slice().sort((p, q) => (p.y1 - p.y0) - (q.y1 - q.y0) || p.a - q.a || p.z - q.z || p.s.b.g.x - q.s.b.g.x);
-    for (const e of order) {
-      let x = Math.max(e.s.b.g.x + e.s.b.g.w, e.t.b.g.x + e.t.b.g.w, ...chain.filter((it, i) => i >= e.a && i <= e.z).map((it) => it.right)) + OUT;
-      for (const u of placed) if (u.y0 <= e.y1 + 12 && e.y0 - 12 <= u.y1) x = Math.max(x, u.x + STEP); // 높이가 겹치는 선은 그 바깥으로
-      for (let moved = true; moved;) { // 높이가 달라도 같은 x 에 놓지 않음 (한 선처럼 이어져 보이지 않게)
-        moved = false;
-        for (const u of placed) if (Math.abs(u.x - x) < STEP) { x = u.x + STEP; moved = true; }
+      st.prev = { bottom, out: below && own.length ? shapeBottom + under(own.length) + 2 : shapeBottom, decision: it.decision };
+    };
+    // 나란히: 갈래마다 옅은 점선 상자를 가로로 나란히 (모두 같은 높이, 칸은 위에 붙임). 상자 안은 가운데 줄기와 같은 규칙으로 위 → 아래
+    const jumpFrom = new Set((model.jumps || []).map((j) => j.from));
+    const drawPar = (it, st) => {
+      const prev = st.prev, before = chain[it.i - 1], cols = it.cols, keepX = maxX;
+      // 들어오는 선: 「↪ 갈래 이름」을 쓴 앞 칸이 있으면 그 칸에서 그 갈래로만,
+      //  없으면 앞 칸에서 모든 갈래로 (앞이 「- 갈래」면 첫 갈래 칸에서 — 그 칸에 다른 ↪ 가 없을 때)
+      const srcs = [];
+      if (before && before.into.length) {
+        for (const e of before.into) {
+          let s = srcs.find((q) => q.b === e.from);
+          if (!s) srcs.push((s = { b: e.from, x: before.fork ? e.from.mx : cx, y: before.fork ? e.from.outY : prev.out, to: [], kinds: [] }));
+          if (!s.to.includes(e.col)) s.to.push(e.col);
+          s.kinds.push(kindOfLabel(e.label));
+          if (e.label && !s.label) s.label = e.label;
+        }
+      } else if (before && before.fork) {
+        const b = before.boxes[0];
+        if (!jumpFrom.has(b)) srcs.push({ b, x: b.mx, y: b.outY, to: cols.slice(), kinds: ['normal'] });
+      } else if (before && !before.par && prev && !prev.none) srcs.push({ b: before, x: cx, y: prev.out, to: cols.slice(), kinds: [prev.kind || 'normal'] });
+      srcs.sort((p, q) => p.x - q.x);
+      const top = prev ? prev.bottom + FGAP + Math.max(0, srcs.length - 1) * 10 + (srcs.some((s) => s.label) ? 12 : 0) : st.y; // 선 글자는 가로선 위에
+      // 갈래 이름: 상자 왼쪽 위. 들어오는 선(칸 가운데)과 겹치지 않게, 이름이 길면 칸을 오른쪽으로 비킴
+      for (const c of cols) {
+        c.nl = wrap(c.name, Math.max(boxW, 120), 12.5, 600);
+        c.nw = Math.max(0, ...c.nl.map(nW));
+        c.padL = Math.max(LPAD, Math.ceil(c.nw + 21 - boxW / 2)); // 이름 끝과 선 사이 12px
+        const ks = [...new Set(srcs.filter((s) => s.to.includes(c)).flatMap((s) => s.kinds))];
+        c.entered = srcs.some((s) => s.to.includes(c)); c.ekind = ks.length === 1 ? ks[0] : 'normal';
       }
-      e.x = x; placed.push(e);
+      const inTop = top + 14 + Math.max(...cols.map((c) => c.nl.length)) * 16; // 갈래 안 첫 칸 위 (모든 갈래가 같은 높이에서 시작)
+      const runLane = (c, colX) => {
+        const C = { bx: colX, cx: colX + boxW / 2, lane: true }, st2 = { y: inTop, prev: { lead: true, out: top, none: !c.entered, kind: c.ekind } };
+        for (const x of c.chain) drawRow(x, C, st2);
+        c.cx = C.cx; c.out = st2.prev.out;
+      };
+      // 1) 재기: 갈래마다 x = 0 에 그려 보고 너비 · 높이만 얻음 (그린 것은 버림)
+      const mark = [svg.length, obs.length];
+      for (const c of cols) { runLane(c, 0); c.cw = Math.max(boxW, ...c.chain.map((x) => x.right)); }
+      const lb = Math.max(...cols.flatMap((c) => c.chain.map((x) => x.bottom))) + 10; // 상자 아래 끝
+      svg = svg.slice(0, mark[0]); obs.length = mark[1]; maxX = keepX;
+      // 2) 상자 아래 가로 길: 짧게 건너는 선이 위 (상자에 가까이)
+      const hs = (hopsOf.get(it) || []).sort((p, q) => p.span - q.span);
+      hs.forEach((h, l) => { h.y = lb + 12 + l * 10; });
+      //    갈래 안 통로: 같은 갈래 안의 선 · 가로 길까지 내려가는 구간 (x 는 갈래 칸 왼쪽 = 0 기준)
+      for (const c of cols) {
+        c.legs = [];
+        for (const r of jumps) r.legs.forEach((g, i) => { if (g.space === c) { span(r, i); legBase(r, i, c.chain); g.tag = r.j.label && labelLeg(r) === g ? dW(r.j.label) : 0; c.legs.push(g); } });
+        place(c.legs);
+        c.chan = Math.max(0, ...c.legs.map((g) => g.x + 2 + (g.tag ? g.tag + 18 : 0))); // 선 글자가 상자 안에 들어가게
+      }
+      // 3) 상자 자리: 첫 상자의 칸은 가운데 줄기에 맞춤 (이름이 길면 그만큼 오른쪽)
+      let x = boxX - LPAD;
+      for (const c of cols) {
+        c.x0 = x; c.colX = x + c.padL;
+        c.x1 = Math.max(c.colX + Math.max(c.cw, c.chan) + LPAD, x + c.nw + 18);
+        x = c.x1 + LGAP;
+      }
+      // 4) 제자리에 그림 (상자 · 이름은 칸 · 선 아래에 깔림)
+      const at0 = svg.length;
+      for (const c of cols) { runLane(c, c.colX); for (const g of c.legs) g.x += c.colX; }
+      let frame = '';
+      for (const c of cols) {
+        frame += `<rect class="sf-lane" x="${r1(c.x0)}" y="${r1(top)}" width="${r1(c.x1 - c.x0)}" height="${r1(lb - top)}" rx="8"/>`;
+        c.nl.forEach((l, i) => { frame += `<text class="sf-lane-name" x="${r1(c.x0 + 9)}" y="${r1(top + 15 + i * 16)}" data-w="${r1(nW(l))}">${esc(l)}</text>`; });
+        obs.push({ x0: c.x0 + 3, y0: top + 3, x1: c.x0 + 15 + c.nw, y1: top + 7 + c.nl.length * 16 });
+      }
+      svg = svg.slice(0, at0) + frame + svg.slice(at0);
+      // 들어오는 선: 앞 칸 아래에서 갈래마다 상자 위 가운데로 (화살표는 상자 안 첫 칸 앞)
+      srcs.forEach((s, k) => {
+        const ly = top - 14 - (srcs.length - 1 - k) * 10;
+        for (const c of s.to) stem(c.cx === s.x ? [{ x: s.x, y: s.y }, { x: s.x, y: top }] : [{ x: s.x, y: s.y }, { x: s.x, y: ly }, { x: c.cx, y: ly }, { x: c.cx, y: top }], c.ekind);
+        if (s.label) { svg += text('sf-elabel', s.x + 10, s.y + 9, s.label); maxX = Math.max(maxX, s.x + 10 + dW(s.label)); }
+      });
+      // 나가는 선: 갈래 마지막 칸에서 바로 아래 칸으로 가는 ↪ 는 상자 아래로 곧게 내려가 모임 (그 밖에는 이어지지 않음)
+      let bottom = hs.length ? hs[hs.length - 1].y : lb, out = bottom, okind = 'normal';
+      const js = it.joins.map((j) => ({ j, c: j.from.it.col })).sort((p, q) => p.c.cx - q.c.cx);
+      if (js.length) {
+        const kinds = [...new Set(js.map((d) => kindOfLabel(d.j.label)))];
+        okind = kinds.length === 1 ? kinds[0] : 'normal';
+        const tag = (d) => { if (d.j.label) svg += text('sf-elabel', d.c.cx + 10, d.c.out + 9, d.j.label); };
+        if (js.some((d) => d.c.cx !== cx)) {
+          const by = bottom + (js.some((d) => d.j.label) ? 20 : 12);
+          for (const d of js) { stem(d.c.cx === cx ? [{ x: cx, y: d.c.out }, { x: cx, y: by }] : [{ x: d.c.cx, y: d.c.out }, { x: d.c.cx, y: by }, { x: cx, y: by }], kindOfLabel(d.j.label)); tag(d); }
+          out = bottom = by;
+        } else { out = js[0].c.out; tag(js[0]); }
+      }
+      it.top = top; it.bottom = bottom;
+      it.right = Math.max(...cols.map((c) => c.x1));
+      maxX = Math.max(maxX, keepX, it.right);
+      st.y = top; st.prev = { bottom, out, decision: false, none: !js.length, kind: okind };
+    };
+    const st = { y: TOP, prev: null };
+    for (const it of chain) drawRow(it, { bx: boxX, cx, lane: false }, st);
+    // ↪ 선: 칸 → 오른쪽 통로(세로) → 대상 칸. 그림 오른쪽 통로의 세로 구간 자리 (갈래 안 통로는 나란히를 그릴 때 정함)
+    const mainLegs = [];
+    for (const r of jumps) r.legs.forEach((g, i) => { if (!g.space) { span(r, i); legBase(r, i, chain); mainLegs.push(g); } });
+    place(mainLegs);
+    for (const r of jumps) {
+      const a = r.legs[0], z = r.legs[r.legs.length - 1];
+      r.s.lx = a.x; r.t.lx = z.x; // 끝점에 붙은 통로
+      r.s.up = a.yb < a.ya; r.t.up = r.legs.length > 1 ? z.ya < z.yb : !r.s.up; // up: 이 끝에서 볼 때 선이 위로 감
     }
+    const order = jumps.slice().sort((p, q) => byLen(labelLeg(p), labelLeg(q)));
     // 한 칸 · 한 줄에서 드나드는 선이 여럿이면 방향으로 자리를 정함 (서로 가로지르지 않게):
     // 위에서부터 위로 가는 선(안쪽 통로 → 바깥), 아래로 가는 선(바깥 → 안쪽)
-    const byDir = (p, q) => (p.up === q.up ? (p.up ? p.j.x - q.j.x : q.j.x - p.j.x) : p.up ? -1 : 1);
-    chain.forEach((it) => {
-      const bs = it.fork ? it.boxes : [it, ...it.sides];
+    const byDir = (p, q) => (p.up === q.up ? (p.up ? p.lx - q.lx : q.lx - p.lx) : p.up ? -1 : 1);
+    items.forEach((it) => {
+      const bs = it.fork ? it.boxes : it.par ? [] : [it, ...it.sides];
       for (const b of bs) { b.ends.sort(byDir); b.tops.sort((p, q) => byDir(q, p)); }
       const tops = bs.flatMap((b) => b.tops).sort(byDir); // 위 틈: 칸에서 먼 자리부터
-      tops.forEach((t, k) => { t.lane = tops.length - 1 - k; });
+      tops.forEach((t, k) => { t.slot = tops.length - 1 - k; });
     });
     const at = (e) => {
       if (e.bus) return { y: e.bus.y, pts: [{ x: e.bus.x0, y: e.bus.y }] }; // 모음 선: 맨 왼쪽 갈래 칸 아래에서 통로까지 가로로
-      const b = e.b, g = b.g, it = chain[b.row], mx = g.x + g.w / 2, my = g.top + g.h / 2;
+      const b = e.b, g = b.g, it = b.it, mx = g.x + g.w / 2, my = g.top + g.h / 2;
       if (e.top) {
         const clear = b === it && it.label ? 20 + dW(it.label) : 0; // 들어오는 선의 예 · 아니오 글자를 피해서
         const x = Math.min(mx + g.w / 2 - 4, mx + Math.min(g.w / 2 - 10, Math.max(g.w / 4, clear)) + (b.tops.length - 1 - b.tops.indexOf(e)) * 12);
-        const ly = it.top - (it.fork ? 22 : 8) - e.lane * 10;
+        const ly = it.top - (it.fork ? 22 : 8) - e.slot * 10;
         return { y: ly, pts: [{ x, y: g.dia ? g.top + g.h * (x - mx) / g.w : g.top }, { x, y: ly }] };
       }
       const yy = my + (b.ends.indexOf(e) - (b.ends.length - 1) / 2) * 10;
@@ -2025,23 +2223,29 @@
     };
     for (const e of order) {
       const S = at(e.s), T = at(e.t), last = T.pts[0], tip = e.t.top ? { x: last.x, y: last.y - 2 } : { x: last.x + 2, y: last.y };
-      e.S = S; e.T = T; e.y0 = Math.min(S.y, T.y); e.y1 = Math.max(S.y, T.y);
-      e.head = [...S.pts, { x: e.x, y: S.y }]; e.tail = [{ x: e.x, y: T.y }, ...T.pts.slice(1).reverse(), tip];
-      // 가로 구간 (선 글자가 남의 가로 구간에 얹히지 않게)
-      e.hs = [[S.pts[S.pts.length - 1].x, e.x, S.y], [T.pts[T.pts.length - 1].x, e.x, T.y]].map(([p, q, yy]) => ({ a: Math.min(p, q), b: Math.max(p, q), y: yy }));
-      maxX = Math.max(maxX, e.x + 2);
+      const legs = e.legs, n = legs.length, ys = [S.y, ...e.hops.map((h) => h.y), T.y], mid = [];
+      for (let i = 0; i + 1 < n; i++) mid.push({ x: legs[i].x, y: ys[i + 1] }, { x: legs[i + 1].x, y: ys[i + 1] }); // 상자 아래 가로 길
+      e.S = S; e.T = T;
+      e.pts = [...S.pts, { x: legs[0].x, y: S.y }, ...mid, { x: legs[n - 1].x, y: T.y }, ...T.pts.slice(1).reverse(), tip];
+      // 가로 구간 (선 글자가 남의 가로 구간에 얹히지 않게): 나가는 · 들어오는 · 가로 길
+      e.hs = [[S.pts[S.pts.length - 1].x, legs[0].x, S.y], [T.pts[T.pts.length - 1].x, legs[n - 1].x, T.y], ...e.hops.map((h, i) => [legs[i].x, legs[i + 1].x, h.y])]
+        .map(([p, q, yy]) => ({ a: Math.min(p, q), b: Math.max(p, q), y: yy }));
+      // 선 글자는 그림 오른쪽 통로 구간 옆 (그 구간이 없으면 도착 쪽 갈래 안 통로)
+      const li = legs.indexOf(labelLeg(e));
+      e.x = legs[li].x; e.space = legs[li].space; e.y0 = Math.min(ys[li], ys[li + 1]); e.y1 = Math.max(ys[li], ys[li + 1]);
+      for (const g of legs) maxX = Math.max(maxX, g.x + 2);
     }
     // 선 글자: 다른 선(세로 · 가로) · 칸 · 설명 · 다른 글자와 겹치지 않는 자리 가운데 제 선에 가장 가까운 곳
     //  ① 제 세로 구간 바로 옆 (가운데부터 위아래로)  ② 제 가로 구간 위 · 아래 (도착 칸 쪽 먼저, 통로에 가까운 자리부터)
-    //  ③ 가장 바깥 통로 바깥 + 제 선까지 점선 지시선
-    for (const e of order) { const all = [...e.head, ...e.tail]; e.segs = all.slice(1).map((p, i) => segBox(all[i], p, 3)); }
+    //  ③ 가장 바깥 통로 바깥 + 제 선까지 점선 지시선 (갈래 안 선은 그 갈래의 가장 바깥 통로)
+    for (const e of order) e.segs = e.pts.slice(1).map((p, i) => segBox(e.pts[i], p, 3));
     const cut = (r, q) => r.x0 < q.x1 && q.x0 < r.x1 && r.y0 < q.y1 && q.y0 < r.y1;
-    const outer = Math.max(0, ...order.map((u) => u.x));
+    const outerOf = (sp) => Math.max(0, ...order.flatMap((u) => u.legs.filter((g) => g.space === sp).map((g) => g.x)));
     const tags = [];
     let lead = '';
     for (const e of order) {
       if (!e.j.label) continue;
-      const w = dW(e.j.label), lx = e.x + 6, c0 = (e.S.y + e.T.y) / 2, room = Math.max(0, (e.y1 - e.y0) / 2 - 4);
+      const w = dW(e.j.label), lx = e.x + 6, c0 = (e.y0 + e.y1) / 2, room = Math.max(0, (e.y1 - e.y0) / 2 - 4);
       const box = (x, c) => ({ x0: x - 2, y0: c - 8, x1: x + w + 2, y1: c + 8 });
       const lines = (r) => order.some((u) => u !== e && u.segs.some((q) => cut(r, q))) || tags.some((t) => cut(r, { x0: t.x - 4, y0: t.y - 10, x1: t.x + t.w + 4, y1: t.y + 10 }));
       const free = (r) => !lines(r) && !obs.some((q) => cut(r, q));
@@ -2058,7 +2262,7 @@
       const c1 = heights((c) => !hit(c));
       let tag = c1 === null ? along(e.hs[1]) || along(e.hs[0]) : { x: lx, y: c1, w };
       if (!tag) {
-        const x = outer + 12, c3 = heights((c) => free(box(x, c)));
+        const x = outerOf(e.space) + 12, c3 = heights((c) => free(box(x, c)));
         tag = { x, y: c3 === null ? c0 : c3, w };
         lead += `<path class="sf-edge ${kindOfLabel(e.j.label)} lead" stroke-dasharray="2 3" d="${pathD([{ x: e.x, y: tag.y }, { x: x - 4, y: tag.y }])}"/>`;
       }
@@ -2067,16 +2271,20 @@
       maxX = Math.max(maxX, tag.x + w + 6);
     }
     // 선 글자가 예 · 아니오면 갈래 선과 같은 색 (그 밖에는 회색)
-    for (const e of order) { const k = kindOfLabel(e.j.label); svg += `<path class="sf-edge ${k} jump" d="${pathD([...e.head, ...e.tail])}" marker-end="url(#${uid}-${k})"/>`; }
+    for (const e of order) { const k = kindOfLabel(e.j.label); svg += `<path class="sf-edge ${k} jump" d="${pathD(e.pts)}" marker-end="url(#${uid}-${k})"/>`; }
     svg += lead;
-    // 단계: 왼쪽에 이름, 그 단계 칸들 높이만큼 세로 점선
+    // 단계: 왼쪽에 이름, 그 단계 칸들 높이만큼 세로 점선.
+    //  이름은 단계 세로 가운데. 나란히가 있는 단계는 키 큰 갈래 상자 가운데로 내려가지 않게 단계가 시작하는 높이에
+    //  (첫 줄이 칸이면 그 칸 가운데, 나란히면 첫 글 줄을 갈래 이름과 같은 높이에)
     let stageSvg = '';
     for (const s of named) {
       const y0 = Math.min(...s.items.map((it) => it.top)), y1 = Math.max(...s.items.map((it) => it.bottom));
+      const n = s.lines.length, f = s.items[0], g = !f.par && (f.fork ? f.boxes[0] : f).g;
+      const cy = !s.items.some((it) => it.par) ? (y0 + y1) / 2 : f.par ? f.top + 15 + (n - 1) / 2 * 17 : g.top + g.h / 2;
       stageSvg += `<line class="sf-stage-line" x1="${r1(lineX)}" x2="${r1(lineX)}" y1="${r1(y0)}" y2="${r1(y1)}"/>` +
-        s.lines.map((l, i) => text('sf-stage', X0 + area / 2, (y0 + y1) / 2 + (i - (s.lines.length - 1) / 2) * 17, l)).join('');
+        s.lines.map((l, i) => text('sf-stage', X0 + area / 2, cy + (i - (n - 1) / 2) * 17, l)).join('');
     }
-    let bottom = prev.bottom, W = Math.ceil(maxX) + (tiny ? 6 : 12);
+    let bottom = st.prev.bottom, W = Math.ceil(maxX) + (tiny ? 6 : 12);
     // 범례: 쓴 역할만, 그림 아래 가운데
     let legend = '';
     if (anyRole && roles.length) {
@@ -2111,7 +2319,7 @@
     return `<div class="sf" style="--sf-w:${wide.w + 1};--sf-n:${slim.w}px;--sf-m:${Math.ceil(slim.w * 0.9)};--sf-c:${tiny.w}px"><div class="sf-probe"><div class="sf-in">${v('sf-wide', wide)}` +
       `<div class="sf-probe2"><div class="sf-in2">${v('sf-narrow', slim)}${v('sf-tiny', tiny)}</div></div></div></div></div>`;
   }
-  // 다른 뷰어용: 단계 = subgraph, 설명은 칸 안 둘째 줄부터
+  // 다른 뷰어용: 단계 = subgraph (나란히는 갈래마다 그 안에 subgraph), 설명은 칸 안 둘째 줄부터
   function summaryMermaid(src) {
     const errs = [];
     const { stages, chain, jumps } = parseSummary(src, errs);
@@ -2125,25 +2333,42 @@
       if (kind === 'no') styles.push(`  linkStyle ${links.length} stroke:#dc2626,color:#dc2626`);
       links.push(`  ${id(a)} -->${label ? '|' + mq(label) + '|' : ''} ${id(b)}`);
     };
+    let gi = 0;
     const put = (it, ind) => {
       if (it.fork) { for (const b of it.boxes) out.push(ind + decl(b)); return; }
+      if (it.par) {
+        for (const c of it.cols) { out.push(`${ind}subgraph g${++gi}[${mq(c.name)}]`); for (const x of c.chain) put(x, ind + '  '); out.push(ind + 'end'); }
+        return;
+      }
       out.push(ind + decl(it));
       for (const s of it.sides) out.push(ind + decl(s));
     };
-    let gi = 0;
     for (const it of chain.filter((c) => !c.stage)) put(it, '  ');
     for (const s of stages) {
       out.push(`  subgraph g${++gi}[${mq(s.name)}]`);
       for (const it of s.items) put(it, '    ');
       out.push('  end');
     }
-    let prev = null;
-    for (const it of chain) {
-      if (it.fork) { if (prev) for (const b of it.boxes) link(prev, b, '', 'normal'); prev = null; continue; }
-      if (prev) link(prev, it, it.label, it.kind);
-      for (const s of it.sides) link(it, s, s.label, s.kind);
-      prev = it;
-    }
+    const heads = (c) => { const f = c.chain[0]; return !f ? [] : f.fork ? f.boxes : [f]; };
+    const jumpFrom = new Set(jumps.map((j) => j.from));
+    const flow = (list) => {
+      let prev = null;
+      list.forEach((it, i) => {
+        if (it.fork) { if (prev) for (const b of it.boxes) link(prev, b, '', 'normal'); prev = null; return; }
+        if (it.par) {
+          // 앞 칸에서 갈래마다 (「↪ 갈래 이름」으로 고른 칸이 있으면 그 ↪ 점선만)
+          const before = list[i - 1], near = (b) => before && (before.fork ? before.boxes.includes(b) : b === before);
+          const picked = jumps.some((j) => near(j.from) && (j.col ? j.col.par === it : it.cols.some((c) => heads(c)[0] === j.to)));
+          const src = picked ? null : prev || (before && before.fork && !jumpFrom.has(before.boxes[0]) ? before.boxes[0] : null);
+          for (const c of it.cols) { if (src) for (const h of heads(c)) link(src, h, '', 'normal'); flow(c.chain); }
+          prev = null; return;
+        }
+        if (prev) link(prev, it, it.label, it.kind);
+        for (const s of it.sides) link(it, s, s.label, s.kind);
+        prev = it;
+      });
+    };
+    flow(chain);
     // 합류 · 되돌아가기: 점선 화살표
     for (const j of jumps) {
       const kind = kindOfLabel(j.label); // 예 · 아니오 글자면 갈래 선과 같은 색
