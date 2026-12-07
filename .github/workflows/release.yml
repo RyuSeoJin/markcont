@@ -27,7 +27,7 @@ jobs:
             args: '--bundles appimage,deb'
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # 패키지 서버(Azure 미러)가 응답하지 않아 이 단계가 몇십 분씩 멈춘 적이 있습니다.
       # 그래서: 응답 대기 15초 · 재시도 3번, 4분 안에 못 받으면 우분투 공식 서버로 바꿔 다시, 그래도 10분을 넘으면 실패
@@ -50,9 +50,9 @@ jobs:
             sudo apt-get $OPTS install -y $PKGS
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -152,7 +152,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 서명 파일(.sig) 지우기
         env:
