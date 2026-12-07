@@ -3,6 +3,16 @@
 Changes in each version. New versions are added at the top.
 When a new version comes out, the PC app shows these notes and can update with one click.
 
+## 1.23.0 · 2026-12-07
+
+- Summary flow: write lane names under `- parallel` and indent boxes under each name, and each lane is drawn as a light dashed box with its name, holding several boxes top to bottom. Lane boxes sit side by side at the same height (a lane with fewer boxes keeps them at the top), and the lanes don't connect to each other
+- Summary flow: the lanes split from the box right before them into the top box of every lane (after a `- fork`, from the first fork box without `↪`). `↪ lane name` picks which lanes to go into, and inside a lane decisions · `- fork` · `↪` (also to another lane or a box outside the lanes) work as usual. In a stage with parallel lanes, the stage name sits where the stage starts
+- Document check: a lane name with no boxes · a `[role]` on a lane name · lanes inside a lane are errors, and a box after the lanes with no line coming in is a notice. Save for other viewers turns lanes into named groups inside their stage. Summary flows without `- parallel` are drawn exactly as before
+- `.html` links: clicking a `.html` link in a markdown document (a wikilink like `[[report.html]]` too) opens that HTML document in the main view. HTML documents don't open in the side view, and the link preview shows only the opening text. Links between HTML files saved by markcont also work inside the open folder
+- Fixed clicking a link to a file that is neither markdown nor HTML (`.pdf` and so on) sending the app screen to that address. It now tells you it can't open the file instead
+- Where you left off: fixed a document opened for the first time, or a different file that only shares the name (a separately opened `README.md`, for example), showing from the middle instead of the top. The text of the line you were reading is remembered too, and if lines above it were edited in the meantime, it goes to the line with that text
+- Find in document: opening another document or editing with the find bar open used to jump to the first match; now matches are only highlighted and the view stays. <kbd>Enter</kbd> · ↓ moves on from what you are looking at
+
 ## 1.22.0 · 2026-11-19
 
 - After a refresh (F5) or closing and reopening, you come back to the document you were viewing. The document and the files opened separately are remembered and reopened, at the place you were reading. If you were on the start screen, you return to the start screen
