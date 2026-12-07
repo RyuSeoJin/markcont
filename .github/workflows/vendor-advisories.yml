@@ -1,6 +1,7 @@
-# 앱에 복사해 둔 라이브러리(app/vendor)의 보안 공지 확인
-# Dependabot 은 복사해 둔 파일을 보지 못하므로, scripts/vendor-versions.json 의 버전을
-# GitHub 보안 공지 데이터베이스에 직접 물어봅니다 (scripts/vendor_advisories.py).
+# 라이브러리 보안 공지 확인 (scripts/vendor_advisories.py)
+#  - 웹 앱: 앱에 복사해 둔 라이브러리(app/vendor). Dependabot 은 복사해 둔 파일을 보지 못하므로,
+#    scripts/vendor-versions.json 의 버전을 GitHub 보안 공지 데이터베이스에 직접 물어봅니다.
+#  - PC 프로그램: 가장 최근 Releases 에 설치 파일과 함께 올린 Cargo.lock 의 Rust 라이브러리 (release.yml 이 올림)
 #  - 매주 월요일 · 직접 실행: 확인이 필요한 공지가 있으면 이슈를 열거나 고치고, 없어지면 닫음
 #  - app/vendor 나 버전 목록을 고쳐 올릴 때(어느 브랜치든): 확인만 하고, 걸리면 실패로 표시
 # 권한: 저장소 읽기 + 이슈 쓰기만. 따로 넣는 비밀 값은 없음 (GitHub 이 주는 기본 토큰만 씀)

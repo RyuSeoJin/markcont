@@ -4,7 +4,8 @@
     "Dependabot 은 복사해 둔 파일을 보지 못하므로 이 목록이 유일한 기준입니다. 라이브러리를 올리면 여기도 함께 고치세요.",
     "file · marker: 그 파일 안에 marker 글이 있어야 함 (파일만 바꾸고 이 목록을 안 고치면 확인이 실패함)",
     "bundled: 그 파일 안에 함께 묶인 라이브러리. Mermaid 쪽은 Mermaid 10.9.8 릴리스의 pnpm-lock.yaml 기준 (명령줄 · 개발용 의존은 뺌)",
-    "reviewed: 검토해서 markcont 에는 해당하지 않는다고 본 공지. 공지 id · 패키지 · 버전이 모두 같을 때만 건너뜀 (버전이 바뀌면 다시 검토)"
+    "rust: PC 프로그램의 Rust 라이브러리는 여기 적지 않고, 가장 최근 Releases 에 올린 release_asset(Cargo.lock)을 읽어 확인함 (release.yml 이 설치 파일과 함께 올림). required_after 보다 뒤 버전인데 그 파일이 없으면 문제로 알림",
+    "reviewed: 검토해서 markcont 에는 해당하지 않는다고 본 공지. 공지 id · 패키지 · 버전이 모두 같을 때만 건너뜀 (버전이 바뀌면 다시 검토). Rust 라이브러리 것에는 \"ecosystem\": \"rust\" 를 붙임"
   ],
   "libraries": [
     { "package": "markdown-it", "version": "14.3.3", "file": "app/vendor/markdown-it.min.js", "marker": "markdown-it 14.3.3",
@@ -39,6 +40,7 @@
         "unist-util-stringify-position@3.0.3", "uuid@9.0.1", "web-worker@1.3.0"
       ] }
   ],
+  "rust": { "release_asset": "Cargo.lock", "required_after": "1.23.0" },
   "reviewed_note": [
     "아래 dompurify@3.4.2 (Mermaid 안) 검토의 공통 근거, 2026-11-10 확인:",
     "Mermaid 10.9.8 은 DOMPurify 를 sanitize(문자열) 로만 부르고 setConfig · clearConfig 를 부르지 않으며,",

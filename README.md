@@ -152,7 +152,7 @@ npm run build   # 설치 파일 만들기
   - 화면에서 숨길 때는 `hidden` 속성을 씁니다. 앱 전체에 `[hidden] { display: none !important; }`가 있어서, 인쇄에서 다시 보이게 하는 규칙에는 `!important`가 필요합니다.
   - HTML 저장본에 넣는 스크립트는 바깥 파일 · 바깥 변수 없이 그 파일만으로 돌아가야 합니다(`savedTabsScript`처럼).
   - 내보내기를 고쳤으면 「기능 예제」 문서로 화면 · HTML 저장 · 인쇄 미리보기 · Word 저장을 열어 봅니다.
-- `app/vendor`의 라이브러리를 올리면 `scripts/vendor-versions.json`의 버전도 함께 고칩니다. 복사해 둔 파일은 Dependabot이 보지 못해서, 이 목록을 GitHub Actions가 매주 GitHub 보안 공지와 맞춰 보고 확인할 것이 있으면 이슈로 알려 줍니다. 직접 확인하려면 `python scripts/vendor_advisories.py` (GitHub CLI 로그인 필요).
+- `app/vendor`의 라이브러리를 올리면 `scripts/vendor-versions.json`의 버전도 함께 고칩니다. 복사해 둔 파일은 Dependabot이 보지 못해서, 이 목록을 GitHub Actions가 매주 GitHub 보안 공지와 맞춰 보고 확인할 것이 있으면 이슈로 알려 줍니다. PC 프로그램의 Rust 라이브러리도 같은 방식으로 확인합니다: `Cargo.lock`은 저장소에 두지 않고 빌드할 때마다 정하므로, 설치 파일을 만들 때 Releases에 함께 올린 `Cargo.lock`(가장 최근 버전)을 읽습니다. 직접 확인하려면 `python scripts/vendor_advisories.py` (GitHub CLI 로그인 필요).
 - `main`에 올리면 웹 앱이 GitHub Pages에 자동으로 배포되고, `v1.5.0` 같은 태그를 올리면 설치 파일이 Releases에 올라갑니다.
 - 새 버전을 낼 때는 `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json`의 버전과 `app/sw.js`의 `VERSION`, `app/app.js`의 `APP_VERSION`을 함께 올립니다.
 

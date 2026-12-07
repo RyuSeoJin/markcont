@@ -150,7 +150,7 @@ Good to know:
   - Hide things on screen with the `hidden` attribute. The app has a global `[hidden] { display: none !important; }`, so a print rule that shows them again needs `!important`.
   - Scripts written into saved HTML must work on their own, with no outside files or variables (like `savedTabsScript`).
   - After changing an export, open the Feature examples document and check the screen, Save as HTML, print preview and Save as Word.
-- When you update a library in `app/vendor`, update its version in `scripts/vendor-versions.json` too. Dependabot can't see copied files, so a weekly GitHub Actions run checks this list against GitHub security advisories and opens an issue when something needs a look. To check yourself: `python scripts/vendor_advisories.py` (needs a GitHub CLI login).
+- When you update a library in `app/vendor`, update its version in `scripts/vendor-versions.json` too. Dependabot can't see copied files, so a weekly GitHub Actions run checks this list against GitHub security advisories and opens an issue when something needs a look. The PC app's Rust libraries are checked the same way: `Cargo.lock` isn't kept in the repository (each build resolves it), so the check reads the `Cargo.lock` that the installer build uploads to Releases (the latest release). To check yourself: `python scripts/vendor_advisories.py` (needs a GitHub CLI login).
 - Pushing to `main` deploys the web app to GitHub Pages; pushing a tag like `v1.5.0` builds installers into Releases.
 - When releasing, bump the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json`, plus `VERSION` in `app/sw.js` and `APP_VERSION` in `app/app.js`.
 
